@@ -1,0 +1,22 @@
+<resources>
+    <string name="app_name">Cubix Solver</string>
+    <string name="tab_scanner">Scanner</string>
+    <string name="tab_validation">Validate</string>
+    <string name="tab_player">3D Solve</string>
+    <string name="demo_mode_cta">Demo Mode (Random Scramble)</string>
+    <string name="mode_camera">Camera</string>
+    <string name="mode_gallery">Gallery</string>
+    <string name="capture_face">Capture Face</string>
+    <string name="import_gallery">Import Photo</string>
+    <string name="solve_button">Compute Solution</string>
+    <string name="remaining_moves_format">Remaining moves: %1$d / %2$d</string>
+    <string name="cube_solved">Cube Solved!</string>
+    <string name="speed_label">Speed: %1$.2fx</string>
+    <string name="play">Play</string>
+    <string name="pause">Pause</string>
+    <string name="previous_move">Previous</string>
+    <string name="next_move">Next</string>
+    <string name="restart">Restart</string>
+    <string name="valid_cube">Mathematically valid cube</string>
+    <string name="invalid_cube">Fix parity or sticker counts</string>
+</resources>

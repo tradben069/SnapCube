@@ -177,6 +177,12 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Accept Android SDK licenses
+        run: yes | sdkmanager --licenses || true
+
       - name: Set up Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
         with:
@@ -190,6 +196,7 @@ jobs:
         with:
           name: CubixSolver-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30
 `,
   },
   {

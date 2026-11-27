@@ -701,29 +701,42 @@ fun CameraScannerScreen(
                 .padding(vertical = 12.dp)
                 .clip(RoundedCornerShape(20.dp))
         ) {
-            AndroidView(
-                modifier = Modifier.fillMaxSize(),
-                factory = { ctx ->
-                    PreviewView(ctx).also { previewView ->
-                        previewViewRef = previewView
-                        val future = ProcessCameraProvider.getInstance(ctx)
-                        future.addListener({
-                            val provider = future.get()
-                            val preview = Preview.Builder().build().apply {
-                                surfaceProvider = previewView.surfaceProvider
-                            }
-                            val capture = ImageCapture.Builder().build()
-                            provider.unbindAll()
-                            provider.bindToLifecycle(
-                                lifecycleOwner,
-                                CameraSelector.DEFAULT_BACK_CAMERA,
-                                preview,
-                                capture
-                            )
-                        }, ContextCompat.getMainExecutor(ctx))
+            if (hasCameraPermission) {
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { ctx ->
+                        PreviewView(ctx).also { previewView ->
+                            previewViewRef = previewView
+                            val future = ProcessCameraProvider.getInstance(ctx)
+                            future.addListener({
+                                val provider = future.get()
+                                val preview = Preview.Builder().build().apply {
+                                    surfaceProvider = previewView.surfaceProvider
+                                }
+                                val capture = ImageCapture.Builder().build()
+                                provider.unbindAll()
+                                provider.bindToLifecycle(
+                                    lifecycleOwner,
+                                    CameraSelector.DEFAULT_BACK_CAMERA,
+                                    preview,
+                                    capture
+                                )
+                            }, ContextCompat.getMainExecutor(ctx))
+                        }
+                    }
+                )
+            } else {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    OutlinedButton(onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) }) {
+                        Icon(Icons.Default.CameraAlt, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.mode_camera))
                     }
                 }
-            )
+            }
 
             // 3x3 Viewfinder Overlay Grid driven by AppConfig.Vision.OVERLAY_GRID_FRACTION
             Canvas(modifier = Modifier.fillMaxSize()) {

@@ -1,0 +1,22 @@
+<resources>
+    <string name="app_name">Cubix Solver</string>
+    <string name="tab_scanner">Scanner</string>
+    <string name="tab_validation">Valider</string>
+    <string name="tab_player">Solution 3D</string>
+    <string name="demo_mode_cta">Mode Démo (Mélange aléatoire)</string>
+    <string name="mode_camera">Caméra</string>
+    <string name="mode_gallery">Galerie</string>
+    <string name="capture_face">Capturer la face</string>
+    <string name="import_gallery">Importer une photo</string>
+    <string name="solve_button">Résoudre le cube</string>
+    <string name="remaining_moves_format">Mouvements restants : %1$d / %2$d</string>
+    <string name="cube_solved">Cube résolu !</string>
+    <string name="speed_label">Vitesse : %1$.2fx</string>
+    <string name="play">Lecture</string>
+    <string name="pause">Pause</string>
+    <string name="previous_move">Précédent</string>
+    <string name="next_move">Suivant</string>
+    <string name="restart">Recommencer</string>
+    <string name="valid_cube">Cube mathématiquement valide</string>
+    <string name="invalid_cube">Corriger la parité ou les couleurs</string>
+</resources>
