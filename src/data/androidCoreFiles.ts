@@ -177,11 +177,17 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Accept Android SDK licenses
-        run: yes | sdkmanager --licenses || true
+      - name: Accept Android SDK licenses & ensure API 35
+        shell: bash
+        run: |
+          SDK_ROOT="\${ANDROID_HOME:-\$ANDROID_SDK_ROOT}"
+          SDKMANAGER=\$(find "\$SDK_ROOT/cmdline-tools" -name sdkmanager -type f 2>/dev/null | sort -V | tail -n 1)
+          if [ -n "\$SDKMANAGER" ]; then
+            set +o pipefail
+            yes | "\$SDKMANAGER" --sdk_root="\$SDK_ROOT" --licenses > /dev/null 2>&1 || true
+            set -o pipefail
+            "\$SDKMANAGER" --sdk_root="\$SDK_ROOT" "platforms;android-35" "build-tools;35.0.0"
+          fi
 
       - name: Set up Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
