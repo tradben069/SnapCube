@@ -1,0 +1,6 @@
+{
+  "name": "Cubix Studio",
+  "description": "Scanner, validateur mathématique, solveur optimal Kociemba et animateur 3D de Rubik's Cube 3x3x3 avec projet Android Kotlin/Jetpack Compose complet.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

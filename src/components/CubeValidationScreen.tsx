@@ -1,0 +1,295 @@
+import React, { useState } from 'react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  Loader2,
+  Play,
+  RotateCcw,
+  Shuffle,
+} from 'lucide-react';
+import { APP_CONFIG, FaceCode } from '../config/appConfig';
+import { CubeValidationResult } from '../engine/cubeValidator';
+import { Language, TRANSLATIONS } from '../i18n/translations';
+
+interface CubeValidationScreenProps {
+  lang: Language;
+  facelets: FaceCode[];
+  validation: CubeValidationResult;
+  isSolving: boolean;
+  onUpdateFacelet: (index: number, color: FaceCode) => void;
+  onResetSolved: () => void;
+  onScramble: () => void;
+  onSolve: () => void;
+}
+
+const NET_LAYOUT: { face: FaceCode; faceIdx: number; colStart: number; rowStart: number }[] = [
+  { face: 'U', faceIdx: 0, colStart: 2, rowStart: 1 },
+  { face: 'L', faceIdx: 4, colStart: 1, rowStart: 2 },
+  { face: 'F', faceIdx: 2, colStart: 2, rowStart: 2 },
+  { face: 'R', faceIdx: 1, colStart: 3, rowStart: 2 },
+  { face: 'B', faceIdx: 5, colStart: 4, rowStart: 2 },
+  { face: 'D', faceIdx: 3, colStart: 2, rowStart: 3 },
+];
+
+export const CubeValidationScreen: React.FC<CubeValidationScreenProps> = ({
+  lang,
+  facelets,
+  validation,
+  isSolving,
+  onUpdateFacelet,
+  onResetSolved,
+  onScramble,
+  onSolve,
+}) => {
+  const t = TRANSLATIONS[lang];
+  const [selectedColor, setSelectedColor] = useState<FaceCode>('R');
+
+  const integrityItems = [
+    { key: 'counts', ok: validation.countsOk, label: t.validation.checks.counts },
+    { key: 'centers', ok: validation.centersOk, label: t.validation.checks.centers },
+    { key: 'corners', ok: validation.cornersOk, label: t.validation.checks.corners },
+    { key: 'edges', ok: validation.edgesOk, label: t.validation.checks.edges },
+    { key: 'parity', ok: validation.parityOk, label: t.validation.checks.parity },
+  ];
+
+  const canSolve = validation.isValid && !validation.isSolved && !isSolving;
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+      {/* Header */}
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-6 border-b border-slate-200 dark:border-slate-800">
+        <div className="space-y-1.5 max-w-2xl">
+          <div className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+            <span>02. {t.nav.validation}</span>
+            <span aria-hidden="true">·</span>
+            <span>54 / 54</span>
+          </div>
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
+            {t.validation.title}
+          </h1>
+          <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+            {t.validation.subtitle}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <button
+            type="button"
+            onClick={onResetSolved}
+            className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131822] hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-sm font-medium flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <RotateCcw className="w-4 h-4" />
+            <span>{t.actions.loadSolved}</span>
+          </button>
+          <button
+            type="button"
+            onClick={onScramble}
+            className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131822] hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-sm font-medium flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Shuffle className="w-4 h-4" />
+            <span>{t.actions.randomScramble}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Main Grid */}
+      <div className="mt-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Left: Interactive 2D Unfolded Net + Color Palette */}
+        <div className="lg:col-span-7 bg-white dark:bg-[#131822] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6">
+          {/* 4x3 Cross Unfolded Net */}
+          <div className="overflow-x-auto pb-2">
+            <div className="grid grid-cols-4 grid-rows-3 gap-2.5 sm:gap-3.5 min-w-[340px] max-w-[540px] mx-auto">
+              {NET_LAYOUT.map(({ face, faceIdx, colStart, rowStart }) => {
+                const start = faceIdx * 9;
+                const ref = APP_CONFIG.COLORS[face];
+                return (
+                  <div
+                    key={face}
+                    style={{ gridColumnStart: colStart, gridRowStart: rowStart }}
+                    className="space-y-1"
+                  >
+                    <div className="flex items-center justify-between px-0.5">
+                      <span className="font-mono text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                        {face}
+                      </span>
+                      <span className="text-[10px] text-slate-400 dark:text-slate-500 truncate">
+                        {lang === 'fr' ? ref.labelFr : ref.labelEn}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-1 p-1.5 rounded-xl bg-slate-900 dark:bg-black/80 aspect-square">
+                      {Array.from({ length: 9 }).map((_, cellIdx) => {
+                        const globalIdx = start + cellIdx;
+                        const code = facelets[globalIdx];
+                        const isCenter = cellIdx === APP_CONFIG.CENTER_INDEX_IN_FACE;
+                        return (
+                          <button
+                            key={cellIdx}
+                            type="button"
+                            onClick={() => onUpdateFacelet(globalIdx, selectedColor)}
+                            title={`${face}${cellIdx + 1} (${code})`}
+                            aria-label={`${face} ${cellIdx + 1}`}
+                            className="relative rounded-[5px] border border-black/20 hover:scale-[1.06] active:scale-95 transition-transform focus-visible:outline-2 focus-visible:outline-blue-500 cursor-pointer flex items-center justify-center"
+                            style={{ backgroundColor: APP_CONFIG.COLORS[code].hex }}
+                          >
+                            {isCenter && (
+                              <span
+                                className={`text-[9px] font-mono font-bold select-none ${
+                                  code === 'U' || code === 'D'
+                                    ? 'text-slate-800/80'
+                                    : 'text-white/90'
+                                }`}
+                              >
+                                {face}
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Ergonomic Bottom Color Palette */}
+          <div className="mt-6 pt-5 border-t border-slate-200 dark:border-slate-800">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                {t.validation.paletteTitle}
+              </span>
+              <span className="text-xs text-slate-500 dark:text-slate-400">
+                {t.validation.centerHint}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
+              {APP_CONFIG.FACE_ORDER.map((code) => {
+                const ref = APP_CONFIG.COLORS[code];
+                const count = validation.colorCounts[code];
+                const active = selectedColor === code;
+                const countOk = count === APP_CONFIG.FACELETS_PER_FACE;
+
+                return (
+                  <button
+                    key={code}
+                    type="button"
+                    onClick={() => setSelectedColor(code)}
+                    className={`min-h-[56px] p-2.5 rounded-xl border flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
+                      active
+                        ? 'border-blue-600 ring-2 ring-blue-600/25 bg-blue-50/50 dark:bg-blue-950/30'
+                        : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                    }`}
+                  >
+                    <span
+                      className="w-6 h-6 rounded-md border border-slate-400/40 shadow-xs"
+                      style={{ backgroundColor: ref.hex }}
+                    />
+                    <div className="flex items-center gap-1 text-[11px] font-medium">
+                      <span className="text-slate-800 dark:text-slate-200">
+                        {lang === 'fr' ? ref.labelFr : ref.labelEn}
+                      </span>
+                      <span
+                        className={`font-mono tabular-nums ${
+                          countOk
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : 'text-rose-600 dark:text-rose-400 font-bold'
+                        }`}
+                      >
+                        {count}/9
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        {/* Right: Mathematical Integrity Verification & Solve CTA */}
+        <div className="lg:col-span-5 space-y-5">
+          <div className="bg-white dark:bg-[#131822] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                {t.validation.integrityTitle}
+              </h2>
+              <span
+                className={`text-xs font-semibold flex items-center gap-1.5 ${
+                  validation.isValid
+                    ? 'text-emerald-600 dark:text-emerald-400'
+                    : 'text-rose-600 dark:text-rose-400'
+                }`}
+              >
+                {validation.isValid ? (
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                ) : (
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                )}
+                <span>
+                  {validation.isValid
+                    ? lang === 'fr'
+                      ? 'Valide'
+                      : 'Valid'
+                    : lang === 'fr'
+                      ? 'Invalide'
+                      : 'Invalid'}
+                </span>
+              </span>
+            </div>
+
+            <div className="divide-y divide-slate-100 dark:divide-slate-800/80">
+              {integrityItems.map((item) => (
+                <div
+                  key={item.key}
+                  className="py-2.5 flex items-center justify-between gap-3 text-sm"
+                >
+                  <span className="text-slate-700 dark:text-slate-300">{item.label}</span>
+                  {item.ok ? (
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  ) : (
+                    <AlertCircle className="w-4 h-4 text-rose-500 shrink-0" />
+                  )}
+                </div>
+              ))}
+            </div>
+
+            {validation.isSolved && (
+              <p className="text-xs text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/60 rounded-xl p-3">
+                {t.validation.alreadySolved}
+              </p>
+            )}
+
+            <button
+              type="button"
+              disabled={!canSolve}
+              onClick={onSolve}
+              className="w-full min-h-[48px] px-5 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 dark:disabled:bg-slate-800 disabled:text-slate-500 text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:cursor-not-allowed"
+            >
+              {isSolving ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>{t.actions.solving}</span>
+                </>
+              ) : (
+                <>
+                  <Play className="w-4 h-4 fill-current" />
+                  <span>{t.actions.solveCube}</span>
+                </>
+              )}
+            </button>
+          </div>
+
+          {/* 54-char Singmaster State String */}
+          <div className="bg-white dark:bg-[#131822] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-2">
+            <h3 className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+              {t.validation.stateStringLabel}
+            </h3>
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#0B0E14] border border-slate-200/80 dark:border-slate-800 font-mono text-xs break-all leading-relaxed text-slate-800 dark:text-slate-200 select-all">
+              {validation.normalizedState ?? facelets.join('')}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
