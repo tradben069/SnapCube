@@ -32,4 +32,6 @@
     <string name="err_edge_flip">Eine Kante ist umgedreht (ungerade Parität).</string>
     <string name="err_perm_parity">Zwei Steine vertauscht. Farben prüfen oder Seite um 90° drehen.</string>
     <string name="rotate_tip">Tipp: Tippe auf 90° über einer Seite, wenn sie verdreht gescannt wurde.</string>
+    <string name="help_button">Hilfe: Wie korrigieren?</string>
+    <string name="help_close">Schließen</string>
 </resources>

@@ -32,4 +32,6 @@
     <string name="err_edge_flip">Une arête est inversée (parité impaire).</string>
     <string name="err_perm_parity">Deux pièces sont échangées. Vérifiez les couleurs ou pivotez une face.</string>
     <string name="rotate_tip">Astuce : touchez 90° sur une face si elle a été scannée tournée.</string>
+    <string name="help_button">Aide : Comment corriger ?</string>
+    <string name="help_close">Fermer</string>
 </resources>

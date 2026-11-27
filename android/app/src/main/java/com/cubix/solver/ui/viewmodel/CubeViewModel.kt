@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.cubix.solver.config.AppConfig
 import com.cubix.solver.domain.model.AppLanguage
 import com.cubix.solver.domain.model.AppScreen
+import com.cubix.solver.domain.model.CornerShotSpec
 import com.cubix.solver.domain.model.CubeColor
 import com.cubix.solver.domain.model.CubeMove
 import com.cubix.solver.domain.model.FaceType
@@ -14,7 +15,7 @@ import com.cubix.solver.domain.solver.CubeSolver
 import com.cubix.solver.domain.solver.CubeValidator
 import com.cubix.solver.domain.solver.SolutionPlan
 import com.cubix.solver.domain.vision.ColorDetector
-import com.cubix.solver.domain.vision.SampledCell
+import com.cubix.solver.domain.vision.CornerShotDetection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -32,12 +33,13 @@ data class CubeUiState(
     val accountName: String = "",
     val isDarkTheme: Boolean = true,
     val language: AppLanguage = AppLanguage.FR,
-    val activeGuidedIndex: Int = 0,
+    val activeShotIndex: Int = 0,
     val facelets: List<CubeColor> = List(AppConfig.TOTAL_FACELETS) {
         AppConfig.STANDARD_CAPTURE_ORDER[it / 9].defaultColor
     },
-    val capturedFaces: Set<FaceType> = emptySet(),
-    val rawSamplesByFace: Map<FaceType, List<SampledCell>> = emptyMap(),
+    val capturedShots: Map<Int, CornerShotDetection> = emptyMap(),
+    val faceObservationCounts: Map<FaceType, Int> = emptyMap(),
+    val consensusPercent: Int = 100,
     val isCalibrated: Boolean = false,
     val validation: ValidationReport = CubeValidator().validate(
         List(AppConfig.TOTAL_FACELETS) { AppConfig.STANDARD_CAPTURE_ORDER[it / 9].defaultColor }
@@ -49,7 +51,8 @@ data class CubeUiState(
     val speedMultiplier: Float = AppConfig.Animation.DEFAULT_SPEED_MULTIPLIER,
     val activeAnimation: Pair<CubeMove, Boolean>? = null
 ) {
-    val activeScanFace: FaceType get() = AppConfig.GUIDED_CAPTURE_ORDER[activeGuidedIndex]
+    val activeShot: CornerShotSpec get() = AppConfig.CORNER_SHOTS[activeShotIndex.coerceIn(0, AppConfig.CORNER_SHOT_COUNT - 1)]
+    val allShotsCaptured: Boolean get() = capturedShots.size == AppConfig.CORNER_SHOT_COUNT
     val totalMoves: Int get() = solutionPlan?.moves?.size ?: 0
     val remainingMoves: Int get() = (totalMoves - currentStep).coerceAtLeast(0)
     val displayedFacelets: List<CubeColor>
@@ -128,65 +131,58 @@ class CubeViewModel(
 
     fun selectLanguage(lang: AppLanguage) = _uiState.update { it.copy(language = lang) }
 
-    fun selectGuidedFace(index: Int) = _uiState.update {
-        it.copy(activeGuidedIndex = index.coerceIn(0, AppConfig.FACE_COUNT - 1))
+    fun selectShot(index: Int) = _uiState.update {
+        it.copy(activeShotIndex = index.coerceIn(0, AppConfig.CORNER_SHOT_COUNT - 1))
     }
 
     fun processCapturedBitmap(bitmap: Bitmap) {
         viewModelScope.launch {
             val current = _uiState.value
-            val targetFace = current.activeScanFace
-            val storageFaceIdx = AppConfig.STANDARD_CAPTURE_ORDER.indexOf(targetFace)
+            val shotId = current.activeShotIndex.coerceIn(0, AppConfig.CORNER_SHOT_COUNT - 1)
+            val calibratedCenters = colorDetector.extractCalibratedCentersFromShots(current.capturedShots)
 
-            val calibratedCenters = mutableMapOf<CubeColor, AppConfig.LabReference>()
-            current.rawSamplesByFace.forEach { (face, samples) ->
-                if (samples.size == AppConfig.FACELETS_PER_FACE) {
-                    calibratedCenters[face.defaultColor] = samples[AppConfig.CENTER_CELL_INDEX].lab
-                }
+            val detection = withContext(Dispatchers.Default) {
+                colorDetector.detectCornerShot(bitmap, shotId, calibratedCenters)
             }
 
-            val result = withContext(Dispatchers.Default) {
-                colorDetector.detectFaceColors(bitmap, calibratedCenters)
+            val updatedShots = current.capturedShots + (shotId to detection)
+            val reconstruction = withContext(Dispatchers.Default) {
+                colorDetector.reconstructCubeFromCornerShots(updatedShots, current.facelets, validator)
             }
 
-            val updatedRaw = current.rawSamplesByFace + (targetFace to result.samples)
-            val updatedList = current.facelets.toMutableList()
-            result.colors.forEachIndexed { cellIdx, color ->
-                updatedList[storageFaceIdx * 9 + cellIdx] =
-                    if (cellIdx == AppConfig.CENTER_CELL_INDEX) targetFace.defaultColor else color
-            }
-
-            val hasAll6 = updatedRaw.size == AppConfig.FACE_COUNT
-            val finalFacelets = if (hasAll6) {
-                colorDetector.reclassifyFromCenters(updatedRaw, updatedList)
-            } else {
-                updatedList
-            }
+            val nextMissing = (0 until AppConfig.CORNER_SHOT_COUNT).firstOrNull { it !in updatedShots }
+            val nextIdx = nextMissing ?: (shotId + 1).coerceAtMost(AppConfig.CORNER_SHOT_COUNT - 1)
 
             _uiState.update { state ->
-                val nextCaptured = state.capturedFaces + targetFace
-                val nextIdx = (state.activeGuidedIndex + 1).coerceAtMost(AppConfig.FACE_COUNT - 1)
                 state.copy(
-                    facelets = finalFacelets,
-                    capturedFaces = nextCaptured,
-                    rawSamplesByFace = updatedRaw,
-                    isCalibrated = hasAll6 || state.isCalibrated,
-                    validation = validator.validate(finalFacelets),
-                    activeGuidedIndex = nextIdx
+                    facelets = reconstruction.facelets,
+                    capturedShots = updatedShots,
+                    faceObservationCounts = reconstruction.observationCounts,
+                    consensusPercent = reconstruction.consensusPercent,
+                    isCalibrated = reconstruction.isCalibrated,
+                    validation = validator.validate(reconstruction.facelets),
+                    activeShotIndex = nextIdx
                 )
             }
         }
     }
 
     fun recalibrateFromCenters() {
-        _uiState.update { state ->
-            if (state.rawSamplesByFace.isEmpty()) return@update state
-            val recalibrated = colorDetector.reclassifyFromCenters(state.rawSamplesByFace, state.facelets)
-            state.copy(
-                facelets = recalibrated,
-                isCalibrated = true,
-                validation = validator.validate(recalibrated)
-            )
+        viewModelScope.launch {
+            val state = _uiState.value
+            if (state.capturedShots.isEmpty()) return@launch
+            val reconstruction = withContext(Dispatchers.Default) {
+                colorDetector.reconstructCubeFromCornerShots(state.capturedShots, state.facelets, validator)
+            }
+            _uiState.update {
+                it.copy(
+                    facelets = reconstruction.facelets,
+                    faceObservationCounts = reconstruction.observationCounts,
+                    consensusPercent = reconstruction.consensusPercent,
+                    isCalibrated = reconstruction.isCalibrated,
+                    validation = validator.validate(reconstruction.facelets)
+                )
+            }
         }
     }
 
@@ -205,6 +201,13 @@ class CubeViewModel(
         }
     }
 
+    fun applyFacelets(newFacelets: List<CubeColor>) {
+        if (newFacelets.size != AppConfig.TOTAL_FACELETS) return
+        _uiState.update { state ->
+            state.copy(facelets = newFacelets, validation = validator.validate(newFacelets))
+        }
+    }
+
     fun launchDemoMode() {
         stopPlayback()
         viewModelScope.launch {
@@ -214,8 +217,9 @@ class CubeViewModel(
                 it.copy(
                     isSolving = false,
                     facelets = plan.initialState,
-                    capturedFaces = AppConfig.STANDARD_CAPTURE_ORDER.toSet(),
-                    rawSamplesByFace = emptyMap(),
+                    capturedShots = emptyMap(),
+                    faceObservationCounts = emptyMap(),
+                    consensusPercent = 100,
                     isCalibrated = false,
                     validation = validator.validate(plan.initialState),
                     solutionPlan = plan,

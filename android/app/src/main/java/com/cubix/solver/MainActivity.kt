@@ -186,7 +186,7 @@ private fun CubixRootScaffold(
             when (state.currentScreen) {
                 AppScreen.SCANNER -> CameraScannerScreen(
                     state = state,
-                    onSelectFace = viewModel::selectGuidedFace,
+                    onSelectShot = viewModel::selectShot,
                     onBitmapCaptured = viewModel::processCapturedBitmap,
                     onLaunchDemo = viewModel::launchDemoMode,
                     onProceedToValidation = { viewModel.navigateTo(AppScreen.VALIDATION) }
@@ -194,6 +194,7 @@ private fun CubixRootScaffold(
                 AppScreen.VALIDATION -> CubeValidationScreen(
                     state = state,
                     onUpdateFacelet = viewModel::updateFacelet,
+                    onApplyFacelets = viewModel::applyFacelets,
                     onRotateFace90 = viewModel::rotateFace90,
                     onRecalibrateCenters = viewModel::recalibrateFromCenters,
                     onSolve = viewModel::solveValidatedCube

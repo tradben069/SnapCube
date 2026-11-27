@@ -89,6 +89,39 @@ interface TranslationBundle {
     keepTopColor: string;
     nextStepHint: string;
     calibratedTag: string;
+    centerAligned: string;
+    centerExpected: string;
+    turnMotion: {
+      start: string;
+      turn_left: string;
+      return_tilt_down: string;
+      flip_up_180: string;
+    };
+    corner: {
+      title: string;
+      subtitle: string;
+      shotProgress: string;
+      shotLabel: string;
+      captureShotBtn: string;
+      importOneShot: string;
+      importFiveShots: string;
+      simulateShot: string;
+      reconstructCta: string;
+      allFiveCaptured: string;
+      topRole: string;
+      leftRole: string;
+      rightRole: string;
+      centersMatched: string;
+      coverageTitle: string;
+      consensusLabel: string;
+      motions: {
+        start: string;
+        turn_left: string;
+        flip_up_180: string;
+        turn_180: string;
+      };
+      shotHints: readonly string[];
+    };
   };
   validation: {
     title: string;
@@ -116,6 +149,41 @@ interface TranslationBundle {
       invalidEdge: string;
       edgeFlip: string;
       permutationParity: string;
+    };
+    help: {
+      buttonLabel: string;
+      modalTitle: string;
+      modalSubtitle: string;
+      close: string;
+      allGoodTitle: string;
+      allGoodDesc: string;
+      autoRotationTitle: string;
+      autoRotationDesc: string;
+      swapLrModeNote: string;
+      mirrorModeNote: string;
+      applyAutoRotation: string;
+      singleFixTitle: string;
+      singleFixDesc: string;
+      applySingleFix: string;
+      swapSuggestionsTitle: string;
+      swapSuggestionsDesc: string;
+      highlightBtn: string;
+      applySwapBtn: string;
+      sameFaceTag: string;
+      rowLabel: string;
+      colLabel: string;
+      orientationTitle: string;
+      orientationDesc: string;
+      physicalNote: string;
+      guides: {
+        color_counts: { title: string; why: string; how: string };
+        duplicate_centers: { title: string; why: string; how: string };
+        invalid_corner: { title: string; why: string; how: string };
+        corner_twist: { title: string; why: string; how: string };
+        invalid_edge: { title: string; why: string; how: string };
+        edge_flip: { title: string; why: string; how: string };
+        permutation_parity: { title: string; why: string; how: string };
+      };
     };
     stateStringLabel: string;
     alreadySolved: string;
@@ -226,8 +294,47 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       skipToValidation: 'Ajuster les faces',
       watermarkGuide: 'Guide visuel en filigrane',
       keepTopColor: 'Bordure supérieure',
-      nextStepHint: 'Comment tourner le cube',
+      nextStepHint: 'Direction à suivre',
       calibratedTag: 'Calibré sur vos 6 centres',
+      centerAligned: 'Centre aligné',
+      centerExpected: 'Centre attendu',
+      turnMotion: {
+        start: 'Départ · Face devant vous',
+        turn_left: '← Pivotez 90° à GAUCHE',
+        return_tilt_down: '← Retour Vert puis ↓ Inclinez vers vous',
+        flip_up_180: '↑ Basculez de 180° vers le HAUT',
+      },
+      corner: {
+        title: 'Capture 3D — 5 photos de 3 faces',
+        subtitle: 'Prenez 5 photos en montrant 3 faces à la fois dans le cube en filigrane. L’orientation est verrouillée automatiquement et chaque face est vérifiée 2 à 3 fois avant la reconstruction finale.',
+        shotProgress: 'Photos prises (3 faces / photo)',
+        shotLabel: 'Photo',
+        captureShotBtn: 'Capturer ces 3 faces',
+        importOneShot: 'Importer cette photo',
+        importFiveShots: 'Importer 5 photos',
+        simulateShot: 'Simuler cette prise',
+        reconstructCta: 'Reconstruire & vérifier le cube',
+        allFiveCaptured: 'Les 5 photos (15 lectures de faces) sont prêtes — cube reconstruit avec vérification croisée !',
+        topRole: 'Haut',
+        leftRole: 'Gauche',
+        rightRole: 'Droite',
+        centersMatched: '3 centres alignés',
+        coverageTitle: 'Couverture multi-vues des 6 faces',
+        consensusLabel: 'Accord multi-vues',
+        motions: {
+          start: 'Départ · Coin Blanc-Vert-Rouge',
+          turn_left: '← Tournez 90° à GAUCHE (Blanc en haut)',
+          flip_up_180: '↑ Retournez le cube (Jaune en haut)',
+          turn_180: '↻ Tournez 180° (Jaune en haut)',
+        },
+        shotHints: [
+          'Tenez le cube avec le Blanc en haut, le Vert en bas-gauche et le Rouge en bas-droite.',
+          'Gardez le Blanc en haut et tournez le cube de 90° vers la gauche (Rouge à gauche, Bleu à droite).',
+          'Gardez le Blanc en haut et tournez encore de 90° vers la gauche (Bleu à gauche, Orange à droite).',
+          'Retournez le cube pour placer le Jaune en haut, avec le Vert en bas-gauche et l’Orange en bas-droite.',
+          'Gardez le Jaune en haut et tournez de 180° pour montrer Bleu en bas-gauche et Rouge en bas-droite.',
+        ],
+      },
     },
     validation: {
       title: 'Ajustement des faces & validation',
@@ -255,6 +362,69 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
         invalidEdge: 'Arête impossible ou en double (surlignée en rouge) : vérifiez les 2 stickers de cette arête.',
         edgeFlip: 'Une arête est inversée (parité arêtes impaire). Vérifiez les couleurs d’une arête.',
         permutationParity: 'Deux pièces sont échangées (parité coins ≠ arêtes). Vérifiez 2 stickers inversés ou pivotez une face.',
+      },
+      help: {
+        buttonLabel: 'Aide : Comment corriger ?',
+        modalTitle: 'Diagnostic & Guide de correction',
+        modalSubtitle: 'Voici exactement pourquoi le cube est refusé et comment le corriger étape par étape.',
+        close: 'Fermer',
+        allGoodTitle: 'Aucune erreur détectée',
+        allGoodDesc: 'Votre cube est mathématiquement valide et prêt à être résolu en 3D.',
+        autoRotationTitle: 'Correction d’orientation trouvée automatiquement !',
+        autoRotationDesc: 'Vos 54 couleurs sont justes, mais une ou plusieurs faces ont simplement été scannées tournées.',
+        swapLrModeNote: 'Direction inversée détectée : les faces Gauche et Droite ont été scannées dans le sens opposé.',
+        mirrorModeNote: 'Effet miroir caméra détecté : les 6 faces ont été inversées horizontalement.',
+        applyAutoRotation: 'Corriger l’orientation automatiquement',
+        singleFixTitle: '1 seule case erronée identifiée !',
+        singleFixDesc: 'Changer cette unique case rend immédiatement le cube valide et prêt à résoudre :',
+        applySingleFix: 'Corriger en 1 clic',
+        swapSuggestionsTitle: 'Paires de cases à vérifier en priorité sur votre cube',
+        swapSuggestionsDesc: 'Toutes vos couleurs sont en 9/9. Vérifiez ces paires exactes sur votre vrai cube — l’une d’elles suffit à rendre le cube valide :',
+        highlightBtn: 'Localiser',
+        applySwapBtn: 'Échanger',
+        sameFaceTag: 'Même face',
+        rowLabel: 'L',
+        colLabel: 'C',
+        orientationTitle: 'Rappel d’orientation des 6 faces',
+        orientationDesc: 'Pour que le patron 2D corresponde à la réalité : faces Verte, Rouge, Bleue et Orange ont le Blanc en haut ; la face Blanche a le Bleu en haut ; la face Jaune a le Vert en haut.',
+        physicalNote: 'Remarque importante : si votre vrai Rubik’s Cube s’est déjà démonté ou qu’un coin a été tourné à la main, il est mathématiquement impossible à résoudre sans replacer physiquement la pièce.',
+        guides: {
+          color_counts: {
+            title: 'Nombre de couleurs déséquilibré (pas 9 par couleur)',
+            why: 'La caméra a probablement confondu deux couleurs proches sous l’éclairage (souvent Rouge ↔ Orange ou Blanc ↔ Jaune).',
+            how: 'Sélectionnez dans la palette la couleur manquante (-1) puis touchez sur le patron la case mal détectée parmi les couleurs en trop (+1).',
+          },
+          duplicate_centers: {
+            title: 'Deux faces ont la même couleur au centre',
+            why: 'Chaque centre d’un Rubik’s Cube est fixe et unique (1 Blanc, 1 Rouge, 1 Vert, 1 Jaune, 1 Orange, 1 Bleu).',
+            how: 'Corrigez les cases centrales entourées en rouge pour que les 6 centres soient tous différents.',
+          },
+          invalid_corner: {
+            title: 'Coin impossible ou présent deux fois',
+            why: 'Un coin réunit 3 couleurs qui ne peuvent pas coexister (ex. Blanc+Jaune) ou deux coins identiques apparaissent. C’est souvent dû à une face scannée tournée de 90°.',
+            how: 'Regardez les cases entourées en rouge : vérifiez ces 3 stickers sur votre vrai cube ou essayez le bouton 90° sur la face concernée.',
+          },
+          corner_twist: {
+            title: 'Un coin est pivoté sur lui-même',
+            why: 'Toutes les pièces existent, mais l’orientation globale des 8 coins est impossible. Cela vient soit d’une face tournée, soit de 2 couleurs inversées sur un coin, soit d’un coin physiquement tordu à la main.',
+            how: 'Vérifiez chaque coin sur votre vrai cube (en particulier ceux avec Blanc/Jaune) ou utilisez les suggestions ci-dessus.',
+          },
+          invalid_edge: {
+            title: 'Arête impossible ou présente deux fois',
+            why: 'Une arête (case milieu d’un bord) a deux couleurs opposées (ex. Vert+Bleu) ou existe en double.',
+            how: 'Inspectez les cases entourées en rouge sur votre vrai cube et corrigez la mauvaise couleur.',
+          },
+          edge_flip: {
+            title: 'Une arête est retournée (parité impaire)',
+            why: 'Deux stickers d’une arête ont été lus à l’envers (ou une arête a été remontée à l’envers sur le vrai cube).',
+            how: 'Vérifiez les 12 arêtes (milieux des bords) contre votre cube réel, surtout les paires Rouge/Orange et Blanc/Jaune.',
+          },
+          permutation_parity: {
+            title: '2 pièces semblent échangées (parité globale)',
+            why: 'Vos 9 cases par couleur, vos 8 coins et vos 12 arêtes sont tous bons, mais mathématiquement deux pièces sont permutées. Cela arrive quand 2 cases ont été échangées lors de la correction ou si une face a été mal orientée.',
+            how: 'Comparez les paires suggérées ci-dessus directement avec votre cube physique (Ligne/Colonne indiquées), vérifiez que la face Blanche a bien le Bleu en haut et la face Jaune le Vert en haut.',
+          },
+        },
       },
       stateStringLabel: 'État Singmaster (54 caractères)',
       alreadySolved: 'Ce cube est déjà résolu !',
@@ -363,8 +533,47 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       skipToValidation: 'Adjust Faces',
       watermarkGuide: 'Visual Watermark Guide',
       keepTopColor: 'Top edge neighbor',
-      nextStepHint: 'How to turn the cube',
+      nextStepHint: 'Direction to turn',
       calibratedTag: 'Calibrated to your 6 centers',
+      centerAligned: 'Center aligned',
+      centerExpected: 'Expected center',
+      turnMotion: {
+        start: 'Start · Face toward camera',
+        turn_left: '← Turn cube 90° LEFT',
+        return_tilt_down: '← Back to Green, then ↓ Tilt toward you',
+        flip_up_180: '↑ Flip cube 180° UPWARD',
+      },
+      corner: {
+        title: '3D Corner Scan — 5 Photos × 3 Faces',
+        subtitle: 'Take 5 corner photos showing 3 faces at once inside the isometric wireframe. Orientation locks automatically and every face is cross-checked 2–3× to reconstruct the cube.',
+        shotProgress: 'Photos captured (3 faces / shot)',
+        shotLabel: 'Shot',
+        captureShotBtn: 'Capture 3 Faces',
+        importOneShot: 'Import This Photo',
+        importFiveShots: 'Import 5 Photos',
+        simulateShot: 'Simulate Shot',
+        reconstructCta: 'Reconstruct & Verify Cube',
+        allFiveCaptured: 'All 5 photos (15 face views) captured — cube reconstructed with multi-view consensus!',
+        topRole: 'Top',
+        leftRole: 'Left',
+        rightRole: 'Right',
+        centersMatched: 'All 3 centers aligned',
+        coverageTitle: '6-Face Multi-View Coverage',
+        consensusLabel: 'Multi-view agreement',
+        motions: {
+          start: 'Start · White-Green-Red corner',
+          turn_left: '← Turn 90° LEFT (keep White on top)',
+          flip_up_180: '↑ Flip upside down (Yellow on top)',
+          turn_180: '↻ Turn 180° (keep Yellow on top)',
+        },
+        shotHints: [
+          'Hold White on top, Green bottom-left, and Red bottom-right inside the 3-face wireframe.',
+          'Keep White on top and turn 90° left (Red bottom-left, Blue bottom-right).',
+          'Keep White on top and turn 90° left again (Blue bottom-left, Orange bottom-right).',
+          'Flip the cube upside down so Yellow is on top, Green bottom-left, and Orange bottom-right.',
+          'Keep Yellow on top and turn 180° to show Blue bottom-left and Red bottom-right.',
+        ],
+      },
     },
     validation: {
       title: 'Face Adjustment & Validation',
@@ -392,6 +601,69 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
         invalidEdge: 'Impossible or duplicate edge (highlighted in red): inspect both stickers of this edge.',
         edgeFlip: 'One edge is flipped (odd edge parity). Check the two colors on an edge piece.',
         permutationParity: 'Two pieces are swapped (corner parity ≠ edge parity). Check swapped stickers or rotated face.',
+      },
+      help: {
+        buttonLabel: 'Help: How to Fix?',
+        modalTitle: 'Diagnostics & Repair Assistant',
+        modalSubtitle: 'Understand exactly why the cube was rejected and how to fix it step by step.',
+        close: 'Close',
+        allGoodTitle: 'No errors detected',
+        allGoodDesc: 'Your cube is mathematically valid and ready to solve in 3D.',
+        autoRotationTitle: 'Automatic face orientation fix found!',
+        autoRotationDesc: 'All 54 colors are accurate, but one or more faces were scanned rotated 90°/180°.',
+        swapLrModeNote: 'Opposite turn direction detected: Left and Right faces were scanned reversed.',
+        mirrorModeNote: 'Camera horizontal mirror detected across the 6 faces.',
+        applyAutoRotation: 'Fix Orientation Automatically',
+        singleFixTitle: 'Exact 1-sticker fix found!',
+        singleFixDesc: 'Updating this single sticker makes the entire cube valid and ready to solve:',
+        applySingleFix: 'Fix in 1 tap',
+        swapSuggestionsTitle: 'Most likely sticker pairs to check on your real cube',
+        swapSuggestionsDesc: 'All colors are 9/9. Inspect these exact pairs on your physical cube — fixing one resolves the error:',
+        highlightBtn: 'Locate',
+        applySwapBtn: 'Swap',
+        sameFaceTag: 'Same face',
+        rowLabel: 'R',
+        colLabel: 'C',
+        orientationTitle: '6-Face Orientation Reference',
+        orientationDesc: 'Green, Red, Blue & Orange faces must have White at the top; White face has Blue at top; Yellow face has Green at top.',
+        physicalNote: 'Note: if your physical Rubik’s Cube was ever popped and reassembled with a twisted corner or swapped edge, it cannot be solved without physically fixing that piece.',
+        guides: {
+          color_counts: {
+            title: 'Color count mismatch (not 9 per color)',
+            why: 'Ambient light caused two similar colors (often Red ↔ Orange or White ↔ Yellow) to be confused.',
+            how: 'Pick the missing color (-1) in the palette, then tap the misread sticker among the surplus color (+1).',
+          },
+          duplicate_centers: {
+            title: 'Duplicate center color',
+            why: 'The 6 center stickers on a 3×3 cube are fixed and must all be different colors.',
+            how: 'Fix the red-outlined center stickers so all 6 centers are unique.',
+          },
+          invalid_corner: {
+            title: 'Impossible or duplicate corner',
+            why: 'A corner has opposite colors (like White+Yellow) or appears twice — often caused by a face scanned rotated 90°.',
+            how: 'Check the red-highlighted stickers against your real cube, or tap the 90° rotate button on that face.',
+          },
+          corner_twist: {
+            title: 'Twisted corner parity error',
+            why: 'All 8 corners exist, but their twist sum is invalid (either a misread sticker, rotated face, or physically twisted corner).',
+            how: 'Check corners on your real cube (especially White/Yellow corners) or review the top swap candidates above.',
+          },
+          invalid_edge: {
+            title: 'Impossible or duplicate edge',
+            why: 'An edge piece combines opposite colors or appears twice.',
+            how: 'Compare the red-outlined edge stickers with your real cube and recolor the wrong sticker.',
+          },
+          edge_flip: {
+            title: 'Flipped edge parity error',
+            why: 'An edge has its two colors reversed (or was physically flipped during reassembly).',
+            how: 'Verify all 12 middle-edge stickers against your real cube, especially Red/Orange and White/Yellow pairs.',
+          },
+          permutation_parity: {
+            title: 'Two pieces appear swapped (global parity)',
+            why: 'All 9/9 color counts, 8 corners, and 12 edges look valid, but mathematically two pieces are swapped. This happens if two stickers were swapped during editing or a face orientation is off.',
+            how: 'Compare the exact suggested pairs above (Row/Col shown) with your real cube, and verify White has Blue on top and Yellow has Green on top.',
+          },
+        },
       },
       stateStringLabel: 'Singmaster State (54 chars)',
       alreadySolved: 'This cube is already solved.',
@@ -500,8 +772,47 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       skipToValidation: 'تعديل الأوجه',
       watermarkGuide: 'دليل العلامة المائية',
       keepTopColor: 'اللون العلوي المجاور',
-      nextStepHint: 'كيف تدير المكعب',
+      nextStepHint: 'اتجاه التدوير',
       calibratedTag: 'معاير على مراكز مكعبك الستة',
+      centerAligned: 'المركز مطابق',
+      centerExpected: 'المركز المطلوب',
+      turnMotion: {
+        start: 'البداية · الوجه أمام الكاميرا',
+        turn_left: '← أدر المكعب 90° نحو اليسار',
+        return_tilt_down: '← عُد للأخضر ثم ↓ أمِل الأعلى نحوك',
+        flip_up_180: '↑ اقلب المكعب 180° للأعلى',
+      },
+      corner: {
+        title: 'مسح ثلاثي الأبعاد — 5 صور × 3 أوجه',
+        subtitle: 'التقط 5 صور تُظهر 3 أوجه في كل لقطة داخل الهيكل ثلاثي الأبعاد. يتم قفل الاتجاه تلقائياً والتحقق من كل وجه 2 إلى 3 مرات لإعادة بناء المكعب بدقة.',
+        shotProgress: 'صور ملتقطة (3 أوجه / صورة)',
+        shotLabel: 'صورة',
+        captureShotBtn: 'التقاط الأوجه الـ 3',
+        importOneShot: 'استيراد هذه الصورة',
+        importFiveShots: 'استيراد 5 صور',
+        simulateShot: 'محاكاة اللقطة',
+        reconstructCta: 'إعادة بناء والتحقق من المكعب',
+        allFiveCaptured: 'اكتملت الصور الـ 5 (15 قراءة للأوجه) — تم إعادة بناء المكعب بدقة متعددة الزوايا!',
+        topRole: 'أعلى',
+        leftRole: 'يسار',
+        rightRole: 'يمين',
+        centersMatched: 'المراكز الـ 3 متطابقة',
+        coverageTitle: 'تغطية الأوجه الستة متعددة الزوايا',
+        consensusLabel: 'توافق القراءات',
+        motions: {
+          start: 'البداية · زاوية أبيض-أخضر-أحمر',
+          turn_left: '← أدِر 90° لليسار (الأبيض بالأعلى)',
+          flip_up_180: '↑ اقلب المكعب (الأصفر بالأعلى)',
+          turn_180: '↻ أدِر 180° (الأصفر بالأعلى)',
+        },
+        shotHints: [
+          'أمسك المكعب بالأبيض في الأعلى، والأخضر أسفل اليسار، والأحمر أسفل اليمين.',
+          'أبقِ الأبيض في الأعلى وأدر المكعب 90° لليسار (أحمر يساراً، أزرق يميناً).',
+          'أبقِ الأبيض في الأعلى وأدر 90° لليسار مجدداً (أزرق يساراً، برتقالي يميناً).',
+          'اقلب المكعب ليصبح الأصفر بالأعلى، والأخضر أسفل اليسار، والبرتقالي أسفل اليمين.',
+          'أبقِ الأصفر بالأعلى وأدر 180° لإظهار الأزرق أسفل اليسار والأحمر أسفل اليمين.',
+        ],
+      },
     },
     validation: {
       title: 'تعديل الأوجه والتحقق الرياضي',
@@ -529,6 +840,69 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
         invalidEdge: 'حافة مستحيلة أو مكررة (محددة بالأحمر): راجع لوني هذه الحافة.',
         edgeFlip: 'توجد حافة مقلوبة (تكافؤ الحواف فردي). راجع لوني الحافة.',
         permutationParity: 'قطعتان متبادلتان بشكل مستحيل (تكافؤ الزوايا ≠ الحواف). راجع تبديل لونين أو تدوير وجه.',
+      },
+      help: {
+        buttonLabel: 'مساعدة: كيف أصحح الخطأ؟',
+        modalTitle: 'مساعد التشخيص وتصحيح الأخطاء',
+        modalSubtitle: 'تعرّف بدقة على سبب الخطأ وكيفية إصلاحه خطوة بخطوة.',
+        close: 'إغلاق',
+        allGoodTitle: 'لا توجد أخطاء',
+        allGoodDesc: 'مكعبك صحيح رياضياً وجاهز للحل ثلاثي الأبعاد.',
+        autoRotationTitle: 'تم العثور على تصحيح تلقائي لاتجاه الأوجه!',
+        autoRotationDesc: 'ألوانك الـ 54 صحيحة، لكن تم مسح وجه أو أكثر بزاوية مدوّرة.',
+        swapLrModeNote: 'تم اكتشاف اتجاه دوران معكوس بين الوجهين الأيمن والأيسر.',
+        mirrorModeNote: 'تم اكتشاف انعكاس أفقي (مرآة) من الكاميرا على الأوجه الستة.',
+        applyAutoRotation: 'تصحيح الاتجاه تلقائياً',
+        singleFixTitle: 'تم تحديد مربع واحد خاطئ بدقة!',
+        singleFixDesc: 'تعديل هذا المربع الوحيد يجعل المكعب صحيحاً وجاهزاً للحل فوراً:',
+        applySingleFix: 'تصحيح بنقرة واحدة',
+        swapSuggestionsTitle: 'أقرب مربعات للتحقق منها على مكعبك الحقيقي',
+        swapSuggestionsDesc: 'جميع الألوان 9/9. تحقق من هذه الأزواج على مكعبك الحقيقي — تصحيح واحد منها يحل الخطأ:',
+        highlightBtn: 'تحديد',
+        applySwapBtn: 'تبديل',
+        sameFaceTag: 'نفس الوجه',
+        rowLabel: 'صف',
+        colLabel: 'عمود',
+        orientationTitle: 'مرجع اتجاه الأوجه الستة',
+        orientationDesc: 'الأوجه الأخضر والأحمر والأزرق والبرتقالي يكون الأبيض أعلاها؛ الوجه الأبيض يكون الأزرق أعلاه؛ الوجه الأصفر يكون الأخضر أعلاه.',
+        physicalNote: 'ملاحظة: إذا تفكك مكعبك الحقيقي سابقاً وتم تركيب قطعة بالمقلوب أو تدوير زاوية باليد، فلن يمكن حله دون إعادتها يدوياً.',
+        guides: {
+          color_counts: {
+            title: 'اختلال عدد الألوان (ليس 9 لكل لون)',
+            why: 'الإضاءة سببت خلطاً بين لونين متقاربين (غالباً الأحمر ↔ البرتقالي أو الأبيض ↔ الأصفر).',
+            how: 'اختر اللون الناقص (-1) من اللوحة ثم انقر على المربع الخاطئ ضمن اللون الزائد (+1).',
+          },
+          duplicate_centers: {
+            title: 'تكرار لون المركز',
+            why: 'المراكز الستة ثابتة ويجب أن يكون لكل وجه لون مركز مختلف.',
+            how: 'صحّح المراكز المحددة بالأحمر لتصبح الألوان الستة فريدة.',
+          },
+          invalid_corner: {
+            title: 'زاوية مستحيلة أو مكررة',
+            why: 'الزاوية تجمع لونين متقابلين أو تتكرر مرتين، وغالباً بسبب مسح وجه مدوّر 90°.',
+            how: 'راجع المربعات المحددة بالأحمر على مكعبك أو اضغط زر التدوير 90° فوق الوجه.',
+          },
+          corner_twist: {
+            title: 'التواء غير صحيح في زاوية',
+            why: 'مجموع اتجاه الزوايا غير قابل للحل بسبب خطأ في لون زاوية أو تدوير وجه أو التواء فعلي باليد.',
+            how: 'افحص الزوايا على مكعبك الحقيقي أو راجع الاقتراحات أعلاه.',
+          },
+          invalid_edge: {
+            title: 'حافة مستحيلة أو مكررة',
+            why: 'قطعة الحافة تحتوي على لونين متقابلين أو تظهر مرتين.',
+            how: 'قارن المربعات المحددة بالأحمر بمكعبك الحقيقي وصحح اللون.',
+          },
+          edge_flip: {
+            title: 'حافة مقلوبة (تكافؤ فردي)',
+            why: 'تم عكس لوني إحدى الحواف أثناء الإدخال أو إعادة التركيب.',
+            how: 'تحقق من الحواف الـ 12 على مكعبك الحقيقي وخاصة الأحمر/البرتقالي والأبيض/الأصفر.',
+          },
+          permutation_parity: {
+            title: 'قطعتان متبادلتان (خطأ التكافؤ العام)',
+            why: 'كل الألوان 9/9 والزوايا والحواف موجودة، لكن رياضياً هناك قطعتان متبادلتان بسبب تبديل مربعين أو اتجاه وجه.',
+            how: 'قارن الأزواج المقترحة أعلاه مباشرة مع مكعبك الحقيقي وتأكد أن الأزرق أعلى الأبيض والأخضر أعلى الأصفر.',
+          },
+        },
       },
       stateStringLabel: 'سلسلة الحالة (54 حرفاً)',
       alreadySolved: 'هذا المكعب محلول بالفعل!',
@@ -637,8 +1011,47 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       skipToValidation: 'Ajustar caras',
       watermarkGuide: 'Guía visual en marca de agua',
       keepTopColor: 'Color superior vecino',
-      nextStepHint: 'Cómo girar el cubo',
+      nextStepHint: 'Dirección de giro',
       calibratedTag: 'Calibrado con tus 6 centros',
+      centerAligned: 'Centro alineado',
+      centerExpected: 'Centro esperado',
+      turnMotion: {
+        start: 'Inicio · Cara frente a cámara',
+        turn_left: '← Gira 90° a la IZQUIERDA',
+        return_tilt_down: '← Vuelve al Verde y ↓ inclina hacia ti',
+        flip_up_180: '↑ Voltea 180° hacia ARRIBA',
+      },
+      corner: {
+        title: 'Escaneo 3D — 5 fotos de 3 caras',
+        subtitle: 'Toma 5 fotos mostrando 3 caras a la vez dentro del cubo guía. La orientación queda bloqueada automáticamente y cada cara se verifica 2–3 veces al reconstruir el cubo.',
+        shotProgress: 'Fotos tomadas (3 caras / foto)',
+        shotLabel: 'Foto',
+        captureShotBtn: 'Capturar 3 caras',
+        importOneShot: 'Importar esta foto',
+        importFiveShots: 'Importar 5 fotos',
+        simulateShot: 'Simular toma',
+        reconstructCta: 'Reconstruir y verificar cubo',
+        allFiveCaptured: '¡Las 5 fotos (15 lecturas de caras) están listas — cubo reconstruido con consenso!',
+        topRole: 'Arriba',
+        leftRole: 'Izquierda',
+        rightRole: 'Derecha',
+        centersMatched: '3 centros alineados',
+        coverageTitle: 'Cobertura multi-vista de las 6 caras',
+        consensusLabel: 'Consenso multi-vista',
+        motions: {
+          start: 'Inicio · Esquina Blanco-Verde-Rojo',
+          turn_left: '← Gira 90° a la IZQUIERDA (Blanco arriba)',
+          flip_up_180: '↑ Voltea el cubo (Amarillo arriba)',
+          turn_180: '↻ Gira 180° (Amarillo arriba)',
+        },
+        shotHints: [
+          'Sostén Blanco arriba, Verde abajo-izquierda y Rojo abajo-derecha dentro de la guía.',
+          'Mantén Blanco arriba y gira 90° a la izquierda (Rojo izquierda, Azul derecha).',
+          'Mantén Blanco arriba y gira otros 90° a la izquierda (Azul izquierda, Naranja derecha).',
+          'Voltea el cubo para poner Amarillo arriba, Verde abajo-izquierda y Naranja abajo-derecha.',
+          'Mantén Amarillo arriba y gira 180° para mostrar Azul abajo-izquierda y Rojo abajo-derecha.',
+        ],
+      },
     },
     validation: {
       title: 'Ajuste de caras y validación',
@@ -666,6 +1079,69 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
         invalidEdge: 'Arista imposible o duplicada (marcada en rojo): revisa los 2 colores de esta arista.',
         edgeFlip: 'Una arista está volteada (paridad impar). Revisa los 2 stickers de esa arista.',
         permutationParity: 'Dos piezas están intercambiadas (paridad esquinas ≠ aristas). Revisa colores o gira una cara.',
+      },
+      help: {
+        buttonLabel: 'Ayuda: ¿Cómo corregir?',
+        modalTitle: 'Diagnóstico y guía de corrección',
+        modalSubtitle: 'Descubre exactamente qué error tiene el cubo y cómo solucionarlo paso a paso.',
+        close: 'Cerrar',
+        allGoodTitle: 'Sin errores',
+        allGoodDesc: 'Tu cubo es válido y está listo para resolverse en 3D.',
+        autoRotationTitle: '¡Orientación correcta encontrada automáticamente!',
+        autoRotationDesc: 'Tus 54 colores son correctos, solo una o más caras se escanearon giradas.',
+        swapLrModeNote: 'Dirección de giro invertida detectada entre las caras Izquierda y Derecha.',
+        mirrorModeNote: 'Efecto espejo horizontal de cámara detectado en las 6 caras.',
+        applyAutoRotation: 'Corregir orientación automáticamente',
+        singleFixTitle: '¡1 sola casilla errónea identificada!',
+        singleFixDesc: 'Cambiar esta única casilla hace que el cubo sea válido de inmediato:',
+        applySingleFix: 'Corregir en 1 toque',
+        swapSuggestionsTitle: 'Pares de casillas prioritarios para revisar en tu cubo',
+        swapSuggestionsDesc: 'Todos los colores están 9/9. Comprueba estos pares exactos en tu cubo real:',
+        highlightBtn: 'Ubicar',
+        applySwapBtn: 'Intercambiar',
+        sameFaceTag: 'Misma cara',
+        rowLabel: 'F',
+        colLabel: 'C',
+        orientationTitle: 'Referencia de orientación de las 6 caras',
+        orientationDesc: 'Verde, Rojo, Azul y Naranja llevan Blanco arriba; la cara Blanca lleva Azul arriba; la Amarilla lleva Verde arriba.',
+        physicalNote: 'Nota: si tu cubo físico se desmontó alguna vez y se rearmó con una pieza girada o intercambiada, deberá recolocarse físicamente.',
+        guides: {
+          color_counts: {
+            title: 'Cantidad desigual de colores (no hay 9 por color)',
+            why: 'La luz confundió dos colores parecidos (Rojo ↔ Naranja o Blanco ↔ Amarillo).',
+            how: 'Elige el color faltante (-1) en la paleta y toca la casilla errónea del color sobrante (+1).',
+          },
+          duplicate_centers: {
+            title: 'Dos caras tienen el mismo centro',
+            why: 'Los 6 centros son fijos y deben tener 6 colores distintos.',
+            how: 'Corrige los centros marcados en rojo para que sean únicos.',
+          },
+          invalid_corner: {
+            title: 'Esquina imposible o duplicada',
+            why: 'Una esquina combina colores opuestos o se repite; suele ocurrir si una cara quedó rotada 90°.',
+            how: 'Comprueba las casillas en rojo en tu cubo real o pulsa el botón 90° de esa cara.',
+          },
+          corner_twist: {
+            title: 'Esquina girada imposible',
+            why: 'La suma de orientación de las 8 esquinas no es válida (sticker mal leído, cara rotada o esquina torcida a mano).',
+            how: 'Revisa las esquinas en tu cubo físico o los pares sugeridos arriba.',
+          },
+          invalid_edge: {
+            title: 'Arista imposible o duplicada',
+            why: 'Una arista tiene dos colores opuestos o aparece duplicada.',
+            how: 'Inspecciona las casillas marcadas en rojo en tu cubo real y corrige el color.',
+          },
+          edge_flip: {
+            title: 'Arista volteada (paridad impar)',
+            why: 'Los dos colores de una arista están invertidos.',
+            how: 'Verifica las 12 aristas con tu cubo real, en especial Rojo/Naranja y Blanco/Amarillo.',
+          },
+          permutation_parity: {
+            title: 'Dos piezas intercambiadas (paridad global)',
+            why: 'Los 9/9 colores, 8 esquinas y 12 aristas existen, pero dos piezas están permutadas por dos casillas intercambiadas o una cara rotada.',
+            how: 'Compara los pares sugeridos arriba (Fila/Columna) con tu cubo físico y verifica Azul arriba del Blanco y Verde arriba del Amarillo.',
+          },
+        },
       },
       stateStringLabel: 'Cadena Singmaster (54 caracteres)',
       alreadySolved: '¡Este cubo ya está resuelto!',
@@ -774,8 +1250,47 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       skipToValidation: 'Seiten anpassen',
       watermarkGuide: 'Visuelles Wasserzeichen',
       keepTopColor: 'Obere Nachbarfarbe',
-      nextStepHint: 'So drehst du den Würfel',
+      nextStepHint: 'Drehrichtung',
       calibratedTag: 'Auf deine 6 Zentren kalibriert',
+      centerAligned: 'Mitte ausgerichtet',
+      centerExpected: 'Erwartete Mitte',
+      turnMotion: {
+        start: 'Start · Seite zur Kamera',
+        turn_left: '← Würfel 90° nach LINKS drehen',
+        return_tilt_down: '← Zurück zu Grün, dann ↓ zu dir kippen',
+        flip_up_180: '↑ Würfel 180° nach OBEN kippen',
+      },
+      corner: {
+        title: '3D-Eckenscan — 5 Fotos × 3 Seiten',
+        subtitle: 'Mache 5 Eckfotos mit je 3 sichtbaren Seiten im Drahtgitter. Die Ausrichtung ist automatisch gesperrt und jede Seite wird 2–3× für die Rekonstruktion geprüft.',
+        shotProgress: 'Fotos aufgenommen (3 Seiten / Foto)',
+        shotLabel: 'Foto',
+        captureShotBtn: '3 Seiten erfassen',
+        importOneShot: 'Foto importieren',
+        importFiveShots: '5 Fotos importieren',
+        simulateShot: 'Aufnahme simulieren',
+        reconstructCta: 'Würfel rekonstruieren & prüfen',
+        allFiveCaptured: 'Alle 5 Fotos (15 Seitenansichten) erfasst — Würfel erfolgreich rekonstruiert!',
+        topRole: 'Oben',
+        leftRole: 'Links',
+        rightRole: 'Rechts',
+        centersMatched: 'Alle 3 Zentren erkannt',
+        coverageTitle: 'Multi-View-Abdeckung aller 6 Seiten',
+        consensusLabel: 'Multi-View-Übereinstimmung',
+        motions: {
+          start: 'Start · Ecke Weiß-Grün-Rot',
+          turn_left: '← 90° nach LINKS drehen (Weiß oben)',
+          flip_up_180: '↑ Würfel umdrehen (Gelb oben)',
+          turn_180: '↻ 180° drehen (Gelb oben)',
+        },
+        shotHints: [
+          'Halte Weiß oben, Grün unten-links und Rot unten-rechts im 3-Seiten-Rahmen.',
+          'Lasse Weiß oben und drehe 90° nach links (Rot links, Blau rechts).',
+          'Lasse Weiß oben und drehe erneut 90° nach links (Blau links, Orange rechts).',
+          'Drehe den Würfel um: Gelb oben, Grün unten-links und Orange unten-rechts.',
+          'Lasse Gelb oben und drehe 180° für Blau unten-links und Rot unten-rechts.',
+        ],
+      },
     },
     validation: {
       title: 'Seiten korrigieren & prüfen',
@@ -803,6 +1318,69 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
         invalidEdge: 'Unmögliche oder doppelte Kante (rot markiert): prüfe beide Felder dieser Kante.',
         edgeFlip: 'Eine Kante ist umgedreht (ungerade Kanten-Parität). Prüfe die beiden Kantenfarben.',
         permutationParity: 'Zwei Steine sind vertauscht (Ecken- ≠ Kanten-Parität). Prüfe vertauschte Felder oder Seitendrehung.',
+      },
+      help: {
+        buttonLabel: 'Hilfe: Wie beheben?',
+        modalTitle: 'Diagnose & Korrekturhilfe',
+        modalSubtitle: 'Sieh genau, welcher Fehler vorliegt und wie du ihn Schritt für Schritt behebst.',
+        close: 'Schließen',
+        allGoodTitle: 'Keine Fehler gefunden',
+        allGoodDesc: 'Dein Würfel ist mathematisch gültig und bereit für die 3D-Lösung.',
+        autoRotationTitle: 'Automatische Seitenausrichtung gefunden!',
+        autoRotationDesc: 'Alle 54 Farben stimmen — eine oder mehrere Seiten wurden lediglich gedreht gescannt.',
+        swapLrModeNote: 'Umgekehrte Drehrichtung erkannt: Links und Rechts wurden vertauscht gescannt.',
+        mirrorModeNote: 'Horizontale Kameraspiegelung auf den 6 Seiten erkannt.',
+        applyAutoRotation: 'Ausrichtung automatisch korrigieren',
+        singleFixTitle: 'Genau 1 fehlerhaftes Feld gefunden!',
+        singleFixDesc: 'Das Ändern dieses einen Feldes macht den Würfel sofort gültig und lösbar:',
+        applySingleFix: 'Mit 1 Klick beheben',
+        swapSuggestionsTitle: 'Wahrscheinlichste Felder zum Prüfen an deinem Würfel',
+        swapSuggestionsDesc: 'Alle Farben sind 9/9. Prüfe diese exakten Paare am echten Würfel:',
+        highlightBtn: 'Anzeigen',
+        applySwapBtn: 'Tauschen',
+        sameFaceTag: 'Gleiche Seite',
+        rowLabel: 'Z',
+        colLabel: 'S',
+        orientationTitle: 'Ausrichtung der 6 Seiten',
+        orientationDesc: 'Grün, Rot, Blau & Orange haben Weiß oben; Weiß hat Blau oben; Gelb hat Grün oben.',
+        physicalNote: 'Hinweis: Falls dein echter Würfel einmal auseinanderfiel und verdreht zusammengesetzt wurde, muss der Stein physisch korrigiert werden.',
+        guides: {
+          color_counts: {
+            title: 'Ungleiche Farbanzahl (nicht 9 pro Farbe)',
+            why: 'Das Raumlicht hat zwei ähnliche Farben verwechselt (oft Rot ↔ Orange oder Weiß ↔ Gelb).',
+            how: 'Wähle die fehlende Farbe (-1) in der Palette und tippe auf ein falsch erkanntes Feld der überschüssigen Farbe (+1).',
+          },
+          duplicate_centers: {
+            title: 'Doppeltes Mittelfeld',
+            why: 'Die 6 Mittelfelder sind fest und müssen 6 verschiedene Farben haben.',
+            how: 'Korrigiere die rot markierten Zentren, sodass alle 6 eindeutig sind.',
+          },
+          invalid_corner: {
+            title: 'Unmögliche oder doppelte Ecke',
+            why: 'Eine Ecke kombiniert gegenüberliegende Farben oder existiert doppelt — oft durch eine um 90° gedrehte Seite.',
+            how: 'Prüfe die rot markierten Felder am echten Würfel oder nutze den 90°-Drehbutton.',
+          },
+          corner_twist: {
+            title: 'Verdrehte Ecke (Ecken-Parität)',
+            why: 'Die Ausrichtungssumme der 8 Ecken ist unmöglich (falscher Farbwert, gedrehte Seite oder physisch verdrehte Ecke).',
+            how: 'Prüfe die Ecken am echten Würfel oder die Vorschläge oben.',
+          },
+          invalid_edge: {
+            title: 'Unmögliche oder doppelte Kante',
+            why: 'Eine Kante kombiniert gegenüberliegende Farben oder kommt doppelt vor.',
+            how: 'Vergleiche die rot markierten Kantenfelder mit deinem echten Würfel.',
+          },
+          edge_flip: {
+            title: 'Umgedrehte Kante (ungerade Parität)',
+            why: 'Die zwei Farben einer Kante wurden vertauscht gelesen.',
+            how: 'Prüfe die 12 Kanten am echten Würfel, besonders Rot/Orange und Weiß/Gelb.',
+          },
+          permutation_parity: {
+            title: 'Zwei Steine vertauscht (globale Parität)',
+            why: 'Alle 9/9 Farben, 8 Ecken und 12 Kanten sind vorhanden, aber zwei Steine sind vertauscht.',
+            how: 'Vergleiche die oben vorgeschlagenen Paare (Zeile/Spalte) mit deinem echten Würfel und prüfe Blau über Weiß sowie Grün über Gelb.',
+          },
+        },
       },
       stateStringLabel: 'Singmaster-Zustand (54 Zeichen)',
       alreadySolved: 'Dieser Würfel ist bereits gelöst!',

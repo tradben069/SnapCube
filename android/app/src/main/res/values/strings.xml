@@ -32,4 +32,6 @@
     <string name="err_edge_flip">An edge is flipped (odd parity). Check edge colors.</string>
     <string name="err_perm_parity">Two pieces are swapped. Check colors or rotate a face 90°.</string>
     <string name="rotate_tip">Tip: tap 90° on a face if it was scanned sideways.</string>
+    <string name="help_button">Help: How to fix?</string>
+    <string name="help_close">Close</string>
 </resources>

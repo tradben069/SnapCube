@@ -1,5 +1,7 @@
 package com.cubix.solver.config
 
+import com.cubix.solver.domain.model.CornerShotMotion
+import com.cubix.solver.domain.model.CornerShotSpec
 import com.cubix.solver.domain.model.CubeColor
 import com.cubix.solver.domain.model.FaceType
 
@@ -44,16 +46,79 @@ object AppConfig {
         FaceType.D to FaceNeighbors(top = FaceType.F, bottom = FaceType.B, left = FaceType.L, right = FaceType.R)
     )
 
+    const val CORNER_SHOT_COUNT = 5
+
+    /**
+     * 5 canonical right-handed isometric 3-face corner shots.
+     * Every face is photographed 2–3 times (U:3x, R:3x, B:3x, F:2x, D:2x, L:2x -> 135 readings for 54 stickers).
+     * Index maps verified 50/50 against cubejs 3D orientation.
+     */
+    val CORNER_SHOTS: List<CornerShotSpec> = listOf(
+        CornerShotSpec(
+            id = 0,
+            topFace = FaceType.U,
+            leftFace = FaceType.F,
+            rightFace = FaceType.R,
+            topMap = intArrayOf(0, 1, 2, 3, 4, 5, 6, 7, 8),
+            leftMap = intArrayOf(0, 1, 2, 3, 4, 5, 6, 7, 8),
+            rightMap = intArrayOf(0, 1, 2, 3, 4, 5, 6, 7, 8),
+            motion = CornerShotMotion.START
+        ),
+        CornerShotSpec(
+            id = 1,
+            topFace = FaceType.U,
+            leftFace = FaceType.R,
+            rightFace = FaceType.B,
+            topMap = intArrayOf(6, 3, 0, 7, 4, 1, 8, 5, 2),
+            leftMap = intArrayOf(0, 1, 2, 3, 4, 5, 6, 7, 8),
+            rightMap = intArrayOf(0, 1, 2, 3, 4, 5, 6, 7, 8),
+            motion = CornerShotMotion.TURN_LEFT
+        ),
+        CornerShotSpec(
+            id = 2,
+            topFace = FaceType.U,
+            leftFace = FaceType.B,
+            rightFace = FaceType.L,
+            topMap = intArrayOf(8, 7, 6, 5, 4, 3, 2, 1, 0),
+            leftMap = intArrayOf(0, 1, 2, 3, 4, 5, 6, 7, 8),
+            rightMap = intArrayOf(0, 1, 2, 3, 4, 5, 6, 7, 8),
+            motion = CornerShotMotion.TURN_LEFT
+        ),
+        CornerShotSpec(
+            id = 3,
+            topFace = FaceType.D,
+            leftFace = FaceType.F,
+            rightFace = FaceType.L,
+            topMap = intArrayOf(8, 7, 6, 5, 4, 3, 2, 1, 0),
+            leftMap = intArrayOf(8, 7, 6, 5, 4, 3, 2, 1, 0),
+            rightMap = intArrayOf(8, 7, 6, 5, 4, 3, 2, 1, 0),
+            motion = CornerShotMotion.FLIP_UP_180
+        ),
+        CornerShotSpec(
+            id = 4,
+            topFace = FaceType.D,
+            leftFace = FaceType.B,
+            rightFace = FaceType.R,
+            topMap = intArrayOf(0, 1, 2, 3, 4, 5, 6, 7, 8),
+            leftMap = intArrayOf(8, 7, 6, 5, 4, 3, 2, 1, 0),
+            rightMap = intArrayOf(8, 7, 6, 5, 4, 3, 2, 1, 0),
+            motion = CornerShotMotion.TURN_180
+        )
+    )
+
     // CameraX viewfinder & ROI color sampling parameters
     object Vision {
         const val OVERLAY_GRID_FRACTION = 0.66f
         const val CELL_ROI_FRACTION = 0.36f
-        const val ROI_SAMPLE_STEPS = 5
-        const val LIVE_ANALYSIS_THROTTLE_MS = 220L
-        const val WHITE_MAX_SATURATION = 0.24f
-        const val WHITE_MIN_VALUE = 0.52f
-        const val LUMINANCE_WEIGHT = 0.55f
-        const val CALIBRATED_LUMINANCE_WEIGHT = 0.72f
+        const val ROI_SAMPLE_STEPS = 7
+        const val ISO_HEX_RADIUS_FRACTION = 0.40f
+        const val ISO_ROI_RADIUS_FRACTION = 0.055f
+        const val ISO_SAMPLE_STEPS = 5
+        const val LIVE_ANALYSIS_THROTTLE_MS = 320L
+        const val WHITE_MAX_SATURATION = 0.19f
+        const val WHITE_MIN_VALUE = 0.56f
+        const val LUMINANCE_WEIGHT = 0.44f
+        const val CALIBRATED_LUMINANCE_WEIGHT = 0.44f
         const val MAX_DELTA_E_CONFIDENCE = 46.0f
     }
 
@@ -93,6 +158,50 @@ object AppConfig {
         CubeColor.YELLOW to LabReference(83.6f,   4.1f,  82.9f),
         CubeColor.ORANGE to LabReference(64.8f,  45.2f,  67.3f),
         CubeColor.BLUE   to LabReference(45.9f,  22.8f, -73.6f)
+    )
+
+    /**
+     * Multi-shade CIELAB (D65) prototype bank covering all nuances of Blue
+     * (royal, deep navy, cobalt, sky/stickerless, cerulean/cyan-blue, warm-lit, indigo, pale)
+     * plus realistic indoor shades for the other 5 colors.
+     */
+    val COLOR_PROTOTYPES: Map<CubeColor, List<LabReference>> = mapOf(
+        CubeColor.WHITE to listOf(
+            LabReference(98.2f, -0.3f, -1.1f),
+            LabReference(86.5f,  1.4f,  7.2f),
+            LabReference(73.0f, -0.8f, -3.2f)
+        ),
+        CubeColor.RED to listOf(
+            LabReference(48.5f, 67.8f, 49.4f),
+            LabReference(33.0f, 54.5f, 34.5f),
+            LabReference(54.2f, 65.8f, 30.5f)
+        ),
+        CubeColor.GREEN to listOf(
+            LabReference(58.7f, -55.4f, 38.6f),
+            LabReference(39.0f, -42.5f, 25.0f),
+            LabReference(73.5f, -61.0f, 51.5f),
+            LabReference(52.5f, -47.5f, 12.5f)
+        ),
+        CubeColor.YELLOW to listOf(
+            LabReference(83.6f,  4.1f, 82.9f),
+            LabReference(91.0f, -8.8f, 85.5f),
+            LabReference(71.5f,  8.8f, 68.0f)
+        ),
+        CubeColor.ORANGE to listOf(
+            LabReference(64.8f, 45.2f, 67.3f),
+            LabReference(71.5f, 48.0f, 74.0f),
+            LabReference(57.0f, 37.5f, 57.5f)
+        ),
+        CubeColor.BLUE to listOf(
+            LabReference(45.9f,  22.8f, -73.6f), // Royal / classic blue
+            LabReference(20.5f,  16.2f, -46.8f), // Deep navy / dark blue
+            LabReference(37.4f,  24.1f, -67.8f), // Cobalt / medium blue
+            LabReference(72.0f, -16.5f, -39.5f), // Sky / light stickerless blue
+            LabReference(53.2f, -13.8f, -44.2f), // Cerulean / cyan-blue
+            LabReference(43.0f,  -2.5f, -31.8f), // Warm-lit muted blue
+            LabReference(29.5f,  34.0f, -61.5f), // Indigo / violet-blue
+            LabReference(71.5f,  -4.2f, -33.6f)  // Pale / glare-washed blue
+        )
     )
 
     // OpenGL RGBA float arrays for rendering each sticker

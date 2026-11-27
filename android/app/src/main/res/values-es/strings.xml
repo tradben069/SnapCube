@@ -32,4 +32,6 @@
     <string name="err_edge_flip">Una arista está volteada (paridad impar).</string>
     <string name="err_perm_parity">Dos piezas están intercambiadas. Revisa colores o gira una cara 90°.</string>
     <string name="rotate_tip">Consejo: toca 90° en una cara si se escaneó girada.</string>
+    <string name="help_button">Ayuda: ¿Cómo corregir?</string>
+    <string name="help_close">Cerrar</string>
 </resources>

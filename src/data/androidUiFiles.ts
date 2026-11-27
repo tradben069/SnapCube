@@ -316,8 +316,8 @@ fun Cube3DView(
     path: 'app/src/main/java/com/cubix/solver/ui/viewmodel/CubeViewModel.kt',
     category: 'ui',
     language: 'kotlin',
-    summaryFr: 'ViewModel MVVM (StateFlow) : authentification, 5 langues + RTL, calibration 6 centres et rotation de face',
-    summaryEn: 'Clean MVVM ViewModel: login state, 5 languages + RTL, 6-center adaptive calibration & face rotation',
+    summaryFr: 'ViewModel MVVM (StateFlow) : authentification, 5 langues + RTL, capture 5 photos × 3 faces et reconstruction multi-vues',
+    summaryEn: 'Clean MVVM ViewModel: login state, 5 languages + RTL, 5-photo × 3-face corner capture & multi-view reconstruction',
     content: `package com.cubix.solver.ui.viewmodel
 
 import android.graphics.Bitmap
@@ -326,6 +326,7 @@ import androidx.lifecycle.viewModelScope
 import com.cubix.solver.config.AppConfig
 import com.cubix.solver.domain.model.AppLanguage
 import com.cubix.solver.domain.model.AppScreen
+import com.cubix.solver.domain.model.CornerShotSpec
 import com.cubix.solver.domain.model.CubeColor
 import com.cubix.solver.domain.model.CubeMove
 import com.cubix.solver.domain.model.FaceType
@@ -334,7 +335,7 @@ import com.cubix.solver.domain.solver.CubeSolver
 import com.cubix.solver.domain.solver.CubeValidator
 import com.cubix.solver.domain.solver.SolutionPlan
 import com.cubix.solver.domain.vision.ColorDetector
-import com.cubix.solver.domain.vision.SampledCell
+import com.cubix.solver.domain.vision.CornerShotDetection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -352,12 +353,13 @@ data class CubeUiState(
     val accountName: String = "",
     val isDarkTheme: Boolean = true,
     val language: AppLanguage = AppLanguage.FR,
-    val activeGuidedIndex: Int = 0,
+    val activeShotIndex: Int = 0,
     val facelets: List<CubeColor> = List(AppConfig.TOTAL_FACELETS) {
         AppConfig.STANDARD_CAPTURE_ORDER[it / 9].defaultColor
     },
-    val capturedFaces: Set<FaceType> = emptySet(),
-    val rawSamplesByFace: Map<FaceType, List<SampledCell>> = emptyMap(),
+    val capturedShots: Map<Int, CornerShotDetection> = emptyMap(),
+    val faceObservationCounts: Map<FaceType, Int> = emptyMap(),
+    val consensusPercent: Int = 100,
     val isCalibrated: Boolean = false,
     val validation: ValidationReport = CubeValidator().validate(
         List(AppConfig.TOTAL_FACELETS) { AppConfig.STANDARD_CAPTURE_ORDER[it / 9].defaultColor }
@@ -369,7 +371,8 @@ data class CubeUiState(
     val speedMultiplier: Float = AppConfig.Animation.DEFAULT_SPEED_MULTIPLIER,
     val activeAnimation: Pair<CubeMove, Boolean>? = null
 ) {
-    val activeScanFace: FaceType get() = AppConfig.GUIDED_CAPTURE_ORDER[activeGuidedIndex]
+    val activeShot: CornerShotSpec get() = AppConfig.CORNER_SHOTS[activeShotIndex.coerceIn(0, AppConfig.CORNER_SHOT_COUNT - 1)]
+    val allShotsCaptured: Boolean get() = capturedShots.size == AppConfig.CORNER_SHOT_COUNT
     val totalMoves: Int get() = solutionPlan?.moves?.size ?: 0
     val remainingMoves: Int get() = (totalMoves - currentStep).coerceAtLeast(0)
     val displayedFacelets: List<CubeColor>
@@ -448,65 +451,58 @@ class CubeViewModel(
 
     fun selectLanguage(lang: AppLanguage) = _uiState.update { it.copy(language = lang) }
 
-    fun selectGuidedFace(index: Int) = _uiState.update {
-        it.copy(activeGuidedIndex = index.coerceIn(0, AppConfig.FACE_COUNT - 1))
+    fun selectShot(index: Int) = _uiState.update {
+        it.copy(activeShotIndex = index.coerceIn(0, AppConfig.CORNER_SHOT_COUNT - 1))
     }
 
     fun processCapturedBitmap(bitmap: Bitmap) {
         viewModelScope.launch {
             val current = _uiState.value
-            val targetFace = current.activeScanFace
-            val storageFaceIdx = AppConfig.STANDARD_CAPTURE_ORDER.indexOf(targetFace)
+            val shotId = current.activeShotIndex.coerceIn(0, AppConfig.CORNER_SHOT_COUNT - 1)
+            val calibratedCenters = colorDetector.extractCalibratedCentersFromShots(current.capturedShots)
 
-            val calibratedCenters = mutableMapOf<CubeColor, AppConfig.LabReference>()
-            current.rawSamplesByFace.forEach { (face, samples) ->
-                if (samples.size == AppConfig.FACELETS_PER_FACE) {
-                    calibratedCenters[face.defaultColor] = samples[AppConfig.CENTER_CELL_INDEX].lab
-                }
+            val detection = withContext(Dispatchers.Default) {
+                colorDetector.detectCornerShot(bitmap, shotId, calibratedCenters)
             }
 
-            val result = withContext(Dispatchers.Default) {
-                colorDetector.detectFaceColors(bitmap, calibratedCenters)
+            val updatedShots = current.capturedShots + (shotId to detection)
+            val reconstruction = withContext(Dispatchers.Default) {
+                colorDetector.reconstructCubeFromCornerShots(updatedShots, current.facelets, validator)
             }
 
-            val updatedRaw = current.rawSamplesByFace + (targetFace to result.samples)
-            val updatedList = current.facelets.toMutableList()
-            result.colors.forEachIndexed { cellIdx, color ->
-                updatedList[storageFaceIdx * 9 + cellIdx] =
-                    if (cellIdx == AppConfig.CENTER_CELL_INDEX) targetFace.defaultColor else color
-            }
-
-            val hasAll6 = updatedRaw.size == AppConfig.FACE_COUNT
-            val finalFacelets = if (hasAll6) {
-                colorDetector.reclassifyFromCenters(updatedRaw, updatedList)
-            } else {
-                updatedList
-            }
+            val nextMissing = (0 until AppConfig.CORNER_SHOT_COUNT).firstOrNull { it !in updatedShots }
+            val nextIdx = nextMissing ?: (shotId + 1).coerceAtMost(AppConfig.CORNER_SHOT_COUNT - 1)
 
             _uiState.update { state ->
-                val nextCaptured = state.capturedFaces + targetFace
-                val nextIdx = (state.activeGuidedIndex + 1).coerceAtMost(AppConfig.FACE_COUNT - 1)
                 state.copy(
-                    facelets = finalFacelets,
-                    capturedFaces = nextCaptured,
-                    rawSamplesByFace = updatedRaw,
-                    isCalibrated = hasAll6 || state.isCalibrated,
-                    validation = validator.validate(finalFacelets),
-                    activeGuidedIndex = nextIdx
+                    facelets = reconstruction.facelets,
+                    capturedShots = updatedShots,
+                    faceObservationCounts = reconstruction.observationCounts,
+                    consensusPercent = reconstruction.consensusPercent,
+                    isCalibrated = reconstruction.isCalibrated,
+                    validation = validator.validate(reconstruction.facelets),
+                    activeShotIndex = nextIdx
                 )
             }
         }
     }
 
     fun recalibrateFromCenters() {
-        _uiState.update { state ->
-            if (state.rawSamplesByFace.isEmpty()) return@update state
-            val recalibrated = colorDetector.reclassifyFromCenters(state.rawSamplesByFace, state.facelets)
-            state.copy(
-                facelets = recalibrated,
-                isCalibrated = true,
-                validation = validator.validate(recalibrated)
-            )
+        viewModelScope.launch {
+            val state = _uiState.value
+            if (state.capturedShots.isEmpty()) return@launch
+            val reconstruction = withContext(Dispatchers.Default) {
+                colorDetector.reconstructCubeFromCornerShots(state.capturedShots, state.facelets, validator)
+            }
+            _uiState.update {
+                it.copy(
+                    facelets = reconstruction.facelets,
+                    faceObservationCounts = reconstruction.observationCounts,
+                    consensusPercent = reconstruction.consensusPercent,
+                    isCalibrated = reconstruction.isCalibrated,
+                    validation = validator.validate(reconstruction.facelets)
+                )
+            }
         }
     }
 
@@ -525,6 +521,13 @@ class CubeViewModel(
         }
     }
 
+    fun applyFacelets(newFacelets: List<CubeColor>) {
+        if (newFacelets.size != AppConfig.TOTAL_FACELETS) return
+        _uiState.update { state ->
+            state.copy(facelets = newFacelets, validation = validator.validate(newFacelets))
+        }
+    }
+
     fun launchDemoMode() {
         stopPlayback()
         viewModelScope.launch {
@@ -534,8 +537,9 @@ class CubeViewModel(
                 it.copy(
                     isSolving = false,
                     facelets = plan.initialState,
-                    capturedFaces = AppConfig.STANDARD_CAPTURE_ORDER.toSet(),
-                    rawSamplesByFace = emptyMap(),
+                    capturedShots = emptyMap(),
+                    faceObservationCounts = emptyMap(),
+                    consensusPercent = 100,
                     isCalibrated = false,
                     validation = validator.validate(plan.initialState),
                     solutionPlan = plan,
@@ -692,6 +696,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -700,7 +705,10 @@ import androidx.compose.ui.unit.dp
 import com.cubix.solver.R
 import com.cubix.solver.config.AppConfig
 import com.cubix.solver.domain.model.AppLanguage
+import com.cubix.solver.domain.model.CornerShotMotion
+import com.cubix.solver.domain.model.CornerShotSpec
 import com.cubix.solver.domain.model.FaceType
+import com.cubix.solver.domain.model.TurnMotion
 
 @Composable
 fun LoginScreen(
@@ -824,18 +832,21 @@ fun LoginScreen(
 }
 
 /**
- * Reusable visual 3D isometric cube watermark showing the active face + top & right neighbor colors.
+ * Reusable visual 3D isometric cube watermark showing the active face + top & right neighbor colors,
+ * plus an optional bold directional turn arrow showing the exact physical hand rotation.
  */
 @Composable
 fun IsometricCubeWatermark(
     activeFace: FaceType,
     modifier: Modifier = Modifier,
-    alpha: Float = 1f
+    alpha: Float = 1f,
+    showTurnArrow: Boolean = false
 ) {
     val neighbors = AppConfig.FACE_NEIGHBORS.getValue(activeFace)
     val frontColor = activeFace.defaultColor.composeColor.copy(alpha = alpha)
     val topColor = neighbors.top.defaultColor.composeColor.copy(alpha = alpha * 0.9f)
     val rightColor = neighbors.right.defaultColor.composeColor.copy(alpha = alpha * 0.78f)
+    val turnMotion = activeFace.turnMotion()
 
     Canvas(modifier = modifier) {
         val w = size.width
@@ -870,6 +881,167 @@ fun IsometricCubeWatermark(
         }
         drawPath(rightPath, color = rightColor)
         drawPath(rightPath, color = Color(0xFF0F172A).copy(alpha = alpha), style = Stroke(width = 3f))
+
+        if (showTurnArrow) {
+            when (turnMotion) {
+                TurnMotion.TURN_LEFT -> {
+                    val arc = Path().apply {
+                        moveTo(w * 0.82f, h * 0.78f)
+                        cubicTo(w * 0.65f, h * 0.94f, w * 0.35f, h * 0.94f, w * 0.17f, h * 0.78f)
+                    }
+                    drawPath(arc, color = Color(0xFF0F172A), style = Stroke(width = 8f, cap = StrokeCap.Round))
+                    drawPath(arc, color = Color(0xFF38BDF8), style = Stroke(width = 4.5f, cap = StrokeCap.Round))
+                    val head = Path().apply {
+                        moveTo(w * 0.11f, h * 0.73f)
+                        lineTo(w * 0.25f, h * 0.72f)
+                        lineTo(w * 0.19f, h * 0.86f)
+                        close()
+                    }
+                    drawPath(head, color = Color(0xFF38BDF8))
+                }
+                TurnMotion.RETURN_TILT_DOWN -> {
+                    val arc = Path().apply {
+                        moveTo(w * 0.52f, h * 0.06f)
+                        cubicTo(w * 0.35f, h * 0.14f, w * 0.28f, h * 0.32f, w * 0.32f, h * 0.62f)
+                    }
+                    drawPath(arc, color = Color(0xFF0F172A), style = Stroke(width = 8f, cap = StrokeCap.Round))
+                    drawPath(arc, color = Color(0xFF38BDF8), style = Stroke(width = 4.5f, cap = StrokeCap.Round))
+                    val head = Path().apply {
+                        moveTo(w * 0.33f, h * 0.71f)
+                        lineTo(w * 0.24f, h * 0.57f)
+                        lineTo(w * 0.40f, h * 0.58f)
+                        close()
+                    }
+                    drawPath(head, color = Color(0xFF38BDF8))
+                }
+                TurnMotion.FLIP_UP_180 -> {
+                    val arc = Path().apply {
+                        moveTo(w * 0.34f, h * 0.92f)
+                        cubicTo(w * 0.20f, h * 0.70f, w * 0.20f, h * 0.36f, w * 0.42f, h * 0.14f)
+                    }
+                    drawPath(arc, color = Color(0xFF0F172A), style = Stroke(width = 8f, cap = StrokeCap.Round))
+                    drawPath(arc, color = Color(0xFFFACC15), style = Stroke(width = 4.5f, cap = StrokeCap.Round))
+                    val head = Path().apply {
+                        moveTo(w * 0.48f, h * 0.08f)
+                        lineTo(w * 0.33f, h * 0.12f)
+                        lineTo(w * 0.44f, h * 0.23f)
+                        close()
+                    }
+                    drawPath(head, color = Color(0xFFFACC15))
+                }
+                TurnMotion.START -> Unit
+            }
+        }
+    }
+}
+
+/**
+ * Isometric 3-face corner watermark for the 5-photo × 3-face capture flow, showing
+ * the exact Top, Left & Right face colors plus a directional hand-rotation arrow.
+ */
+@Composable
+fun CornerShotWatermark(
+    shot: CornerShotSpec,
+    modifier: Modifier = Modifier,
+    alpha: Float = 1f,
+    showTurnArrow: Boolean = false
+) {
+    val topColor = shot.topFace.defaultColor.composeColor.copy(alpha = alpha * 0.96f)
+    val leftColor = shot.leftFace.defaultColor.composeColor.copy(alpha = alpha * 0.92f)
+    val rightColor = shot.rightFace.defaultColor.composeColor.copy(alpha = alpha * 0.85f)
+
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val cx = w * 0.50f
+        val cy = h * 0.50f
+        val r = minOf(w, h) * 0.40f
+        val vULx = -0.8660254f * r
+        val vULy = -0.5f * r
+        val vURx = 0.8660254f * r
+        val vURy = -0.5f * r
+        val vDNy = r
+
+        val topPath = Path().apply {
+            moveTo(cx + vULx + vURx, cy + vULy + vURy)
+            lineTo(cx + vURx, cy + vURy)
+            lineTo(cx, cy)
+            lineTo(cx + vULx, cy + vULy)
+            close()
+        }
+        drawPath(topPath, color = topColor)
+        drawPath(topPath, color = Color(0xFF0F172A).copy(alpha = alpha), style = Stroke(width = 3f))
+
+        val leftPath = Path().apply {
+            moveTo(cx + vULx, cy + vULy)
+            lineTo(cx, cy)
+            lineTo(cx, cy + vDNy)
+            lineTo(cx + vULx, cy + vULy + vDNy)
+            close()
+        }
+        drawPath(leftPath, color = leftColor)
+        drawPath(leftPath, color = Color(0xFF0F172A).copy(alpha = alpha), style = Stroke(width = 3f))
+
+        val rightPath = Path().apply {
+            moveTo(cx, cy)
+            lineTo(cx + vURx, cy + vURy)
+            lineTo(cx + vURx, cy + vURy + vDNy)
+            lineTo(cx, cy + vDNy)
+            close()
+        }
+        drawPath(rightPath, color = rightColor)
+        drawPath(rightPath, color = Color(0xFF0F172A).copy(alpha = alpha), style = Stroke(width = 3f))
+
+        if (showTurnArrow) {
+            when (shot.motion) {
+                CornerShotMotion.TURN_LEFT -> {
+                    val arc = Path().apply {
+                        moveTo(w * 0.82f, h * 0.80f)
+                        cubicTo(w * 0.64f, h * 0.96f, w * 0.36f, h * 0.96f, w * 0.18f, h * 0.80f)
+                    }
+                    drawPath(arc, color = Color(0xFF0F172A), style = Stroke(width = 7f, cap = StrokeCap.Round))
+                    drawPath(arc, color = Color(0xFF38BDF8), style = Stroke(width = 4f, cap = StrokeCap.Round))
+                    val head = Path().apply {
+                        moveTo(w * 0.12f, h * 0.74f)
+                        lineTo(w * 0.25f, h * 0.74f)
+                        lineTo(w * 0.19f, h * 0.87f)
+                        close()
+                    }
+                    drawPath(head, color = Color(0xFF38BDF8))
+                }
+                CornerShotMotion.FLIP_UP_180 -> {
+                    val arc = Path().apply {
+                        moveTo(w * 0.28f, h * 0.90f)
+                        cubicTo(w * 0.12f, h * 0.65f, w * 0.12f, h * 0.34f, w * 0.38f, h * 0.12f)
+                    }
+                    drawPath(arc, color = Color(0xFF0F172A), style = Stroke(width = 7f, cap = StrokeCap.Round))
+                    drawPath(arc, color = Color(0xFFFACC15), style = Stroke(width = 4f, cap = StrokeCap.Round))
+                    val head = Path().apply {
+                        moveTo(w * 0.45f, h * 0.08f)
+                        lineTo(w * 0.30f, h * 0.10f)
+                        lineTo(w * 0.40f, h * 0.22f)
+                        close()
+                    }
+                    drawPath(head, color = Color(0xFFFACC15))
+                }
+                CornerShotMotion.TURN_180 -> {
+                    val arc = Path().apply {
+                        moveTo(w * 0.84f, h * 0.74f)
+                        cubicTo(w * 0.72f, h * 0.96f, w * 0.28f, h * 0.96f, w * 0.16f, h * 0.74f)
+                    }
+                    drawPath(arc, color = Color(0xFF0F172A), style = Stroke(width = 7f, cap = StrokeCap.Round))
+                    drawPath(arc, color = Color(0xFF34D399), style = Stroke(width = 4f, cap = StrokeCap.Round))
+                    val head = Path().apply {
+                        moveTo(w * 0.11f, h * 0.67f)
+                        lineTo(w * 0.24f, h * 0.69f)
+                        lineTo(w * 0.17f, h * 0.82f)
+                        close()
+                    }
+                    drawPath(head, color = Color(0xFF34D399))
+                }
+                CornerShotMotion.START -> Unit
+            }
+        }
     }
 }
 `,
@@ -878,8 +1050,8 @@ fun IsometricCubeWatermark(
     path: 'app/src/main/java/com/cubix/solver/ui/screens/CameraScannerScreen.kt',
     category: 'ui',
     language: 'kotlin',
-    summaryFr: 'Écran CameraX avec filigrane 3D du cube, 4 bordures voisines colorées, guidage de rotation et import Galerie',
-    summaryEn: 'CameraX screen with visual 3D cube watermark, 4 colored neighbor edge strips, turn coaching & Gallery',
+    summaryFr: 'Écran CameraX 5 photos × 3 faces (gabarit isométrique 27 stickers en direct, couverture multi-vues et reconstruction auto)',
+    summaryEn: 'CameraX 5-photo × 3-face isometric corner scanner with live 27-sticker overlay, multi-view coverage & auto-reconstruction',
     content: `package com.cubix.solver.ui.screens
 
 import android.Manifest
@@ -899,6 +1071,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
@@ -910,25 +1083,36 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.cubix.solver.R
 import com.cubix.solver.config.AppConfig
+import com.cubix.solver.domain.model.AppLanguage
+import com.cubix.solver.domain.model.CubeColor
+import com.cubix.solver.domain.vision.ColorDetector
+import com.cubix.solver.domain.vision.CornerShotDetection
+import com.cubix.solver.domain.vision.IsoFaceRole
 import com.cubix.solver.ui.viewmodel.CubeUiState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 
 @Composable
 fun CameraScannerScreen(
     state: CubeUiState,
-    onSelectFace: (Int) -> Unit,
+    onSelectShot: (Int) -> Unit,
     onBitmapCaptured: (android.graphics.Bitmap) -> Unit,
     onLaunchDemo: () -> Unit,
     onProceedToValidation: () -> Unit
@@ -936,6 +1120,9 @@ fun CameraScannerScreen(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var previewViewRef by remember { mutableStateOf<PreviewView?>(null) }
+    var liveDetection by remember { mutableStateOf<CornerShotDetection?>(null) }
+    val liveDetector = remember { ColorDetector() }
+
     var hasCameraPermission by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
@@ -955,6 +1142,25 @@ fun CameraScannerScreen(
         }
     }
 
+    // Live 27-sticker isometric 3-face CIELAB preview loop
+    LaunchedEffect(hasCameraPermission, state.capturedShots, state.activeShotIndex) {
+        if (!hasCameraPermission) {
+            liveDetection = null
+            return@LaunchedEffect
+        }
+        val calibratedCenters = liveDetector.extractCalibratedCentersFromShots(state.capturedShots)
+        while (isActive) {
+            val bmp = previewViewRef?.bitmap
+            if (bmp != null) {
+                val det = withContext(Dispatchers.Default) {
+                    liveDetector.detectCornerShot(bmp, state.activeShotIndex, calibratedCenters)
+                }
+                liveDetection = det
+            }
+            delay(AppConfig.Vision.LIVE_ANALYSIS_THROTTLE_MS)
+        }
+    }
+
     val galleryLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
@@ -969,194 +1175,367 @@ fun CameraScannerScreen(
         onBitmapCaptured(bitmap)
     }
 
-    val activeFace = state.activeScanFace
-    val neighbors = AppConfig.FACE_NEIGHBORS.getValue(activeFace)
+    val activeShot = state.activeShot
+    val topAligned = liveDetection?.topColors?.getOrNull(4) == activeShot.topFace.defaultColor
+    val leftAligned = liveDetection?.leftColors?.getOrNull(4) == activeShot.leftFace.defaultColor
+    val rightAligned = liveDetection?.rightColors?.getOrNull(4) == activeShot.rightFace.defaultColor
+
+    val captureBtnLabel = when (state.language) {
+        AppLanguage.FR -> "Capturer photo \${activeShot.id + 1}/5"
+        AppLanguage.AR -> "التقاط الصورة \${activeShot.id + 1}/5"
+        AppLanguage.ES -> "Capturar foto \${activeShot.id + 1}/5"
+        AppLanguage.DE -> "Foto \${activeShot.id + 1}/5 aufnehmen"
+        AppLanguage.EN -> "Capture photo \${activeShot.id + 1}/5"
+    }
+
+    val reconstructLabel = when (state.language) {
+        AppLanguage.FR -> "Reconstruire & vérifier"
+        AppLanguage.AR -> "إعادة بناء المكعب والتحقق"
+        AppLanguage.ES -> "Reconstruir y validar"
+        AppLanguage.DE -> "Würfel rekonstruieren"
+        AppLanguage.EN -> "Reconstruct & Verify"
+    }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // Visual 6-face color progress bar (zero cryptic U/R/L codes)
+        // 5-photo × 3-face progress selector
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            AppConfig.GUIDED_CAPTURE_ORDER.forEachIndexed { idx, face ->
-                val selected = idx == state.activeGuidedIndex
-                val done = face in state.capturedFaces
+            AppConfig.CORNER_SHOTS.forEachIndexed { idx, shot ->
+                val selected = idx == state.activeShotIndex
+                val done = idx in state.capturedShots
                 FilledTonalButton(
-                    onClick = { onSelectFace(idx) },
-                    modifier = Modifier.weight(1f).height(42.dp),
+                    onClick = { onSelectShot(idx) },
+                    modifier = Modifier.weight(1f).height(44.dp),
                     contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
                     colors = ButtonDefaults.filledTonalButtonColors(
                         containerColor = if (selected) MaterialTheme.colorScheme.primary
                         else MaterialTheme.colorScheme.surfaceVariant
                     )
                 ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            listOf(shot.topFace, shot.leftFace, shot.rightFace).forEach { f ->
+                                Box(
+                                    modifier = Modifier
+                                        .size(10.dp)
+                                        .clip(RoundedCornerShape(2.dp))
+                                        .background(f.defaultColor.composeColor)
+                                        .border(0.8.dp, Color.Black.copy(alpha = 0.35f), RoundedCornerShape(2.dp))
+                                )
+                            }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "\${idx + 1}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (selected) MaterialTheme.colorScheme.onPrimary
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (done) {
+                                Spacer(Modifier.width(2.dp))
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = null,
+                                    tint = if (selected) MaterialTheme.colorScheme.onPrimary else Color(0xFF16A34A),
+                                    modifier = Modifier.size(11.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // CameraX Preview with Exact 3-Face Isometric Wireframe + Live 27-Sticker Readout
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(Color(0xFF090D16))
+            ) {
+                if (hasCameraPermission) {
+                    AndroidView(
+                        modifier = Modifier.fillMaxSize(),
+                        factory = { ctx ->
+                            PreviewView(ctx).also { previewView ->
+                                previewViewRef = previewView
+                                val future = ProcessCameraProvider.getInstance(ctx)
+                                future.addListener({
+                                    val provider = future.get()
+                                    val preview = Preview.Builder().build().apply {
+                                        surfaceProvider = previewView.surfaceProvider
+                                    }
+                                    val capture = ImageCapture.Builder().build()
+                                    provider.unbindAll()
+                                    provider.bindToLifecycle(
+                                        lifecycleOwner,
+                                        CameraSelector.DEFAULT_BACK_CAMERA,
+                                        preview,
+                                        capture
+                                    )
+                                }, ContextCompat.getMainExecutor(ctx))
+                            }
+                        }
+                    )
+                } else {
                     Box(
-                        modifier = Modifier
-                            .size(18.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(face.defaultColor.composeColor)
-                            .border(1.dp, Color.Black.copy(alpha = 0.35f), RoundedCornerShape(4.dp)),
+                        modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center
                     ) {
-                        if (done) {
-                            Icon(
-                                imageVector = Icons.Default.Check,
-                                contentDescription = null,
-                                tint = if (face.defaultColor.faceCode == 'U' || face.defaultColor.faceCode == 'D')
-                                    Color.Black else Color.White,
-                                modifier = Modifier.size(12.dp)
-                            )
+                        OutlinedButton(onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) }) {
+                            Icon(Icons.Default.CameraAlt, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.mode_camera))
                         }
                     }
                 }
-            }
-        }
 
-        // CameraX Preview with Visual Cube Watermark + 4 Neighbor Edge Bars + 3x3 Grid
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .clip(RoundedCornerShape(20.dp))
-                .background(Color(0xFF090D16))
-        ) {
-            if (hasCameraPermission) {
-                AndroidView(
-                    modifier = Modifier.fillMaxSize(),
-                    factory = { ctx ->
-                        PreviewView(ctx).also { previewView ->
-                            previewViewRef = previewView
-                            val future = ProcessCameraProvider.getInstance(ctx)
-                            future.addListener({
-                                val provider = future.get()
-                                val preview = Preview.Builder().build().apply {
-                                    surfaceProvider = previewView.surfaceProvider
-                                }
-                                val capture = ImageCapture.Builder().build()
-                                provider.unbindAll()
-                                provider.bindToLifecycle(
-                                    lifecycleOwner,
-                                    CameraSelector.DEFAULT_BACK_CAMERA,
-                                    preview,
-                                    capture
+                // Exact 3-face isometric wireframe + 3x3 grids + 27 live color dots
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val w = size.width
+                    val h = size.height
+                    val cx = w * 0.5f
+                    val cy = h * 0.5f
+                    val r = minOf(w, h) * AppConfig.Vision.ISO_HEX_RADIUS_FRACTION
+                    val vULx = -0.8660254f * r
+                    val vULy = -0.5f * r
+                    val vURx = 0.8660254f * r
+                    val vURy = -0.5f * r
+                    val vDNy = r
+
+                    // Soft tinted face outlines
+                    val topPath = Path().apply {
+                        moveTo(cx + vULx + vURx, cy + vULy + vURy)
+                        lineTo(cx + vURx, cy + vURy)
+                        lineTo(cx, cy)
+                        lineTo(cx + vULx, cy + vULy)
+                        close()
+                    }
+                    val leftPath = Path().apply {
+                        moveTo(cx + vULx, cy + vULy)
+                        lineTo(cx, cy)
+                        lineTo(cx, cy + vDNy)
+                        lineTo(cx + vULx, cy + vULy + vDNy)
+                        close()
+                    }
+                    val rightPath = Path().apply {
+                        moveTo(cx, cy)
+                        lineTo(cx + vURx, cy + vURy)
+                        lineTo(cx + vURx, cy + vURy + vDNy)
+                        lineTo(cx, cy + vDNy)
+                        close()
+                    }
+
+                    drawPath(topPath, color = activeShot.topFace.defaultColor.composeColor.copy(alpha = 0.14f))
+                    drawPath(leftPath, color = activeShot.leftFace.defaultColor.composeColor.copy(alpha = 0.14f))
+                    drawPath(rightPath, color = activeShot.rightFace.defaultColor.composeColor.copy(alpha = 0.14f))
+
+                    // 3x3 internal grid lines on all 3 faces
+                    val gridColor = Color.White.copy(alpha = 0.85f)
+                    for (k in 0..3) {
+                        val t = k / 3f
+                        // Top face grid
+                        drawLine(
+                            color = gridColor,
+                            start = Offset((cx + vULx + vURx) + t * (-vULx), (cy + vULy + vURy) + t * (-vULy)),
+                            end = Offset((cx + vULx) + t * (-vULx), (cy + vULy) + t * (-vULy)),
+                            strokeWidth = if (k == 0 || k == 3) 4f else 2f
+                        )
+                        drawLine(
+                            color = gridColor,
+                            start = Offset((cx + vULx + vURx) + t * (-vURx), (cy + vULy + vURy) + t * (-vURy)),
+                            end = Offset((cx + vURx) + t * (-vURx), (cy + vURy) + t * (-vURy)),
+                            strokeWidth = if (k == 0 || k == 3) 4f else 2f
+                        )
+                        // Left face grid
+                        drawLine(
+                            color = gridColor,
+                            start = Offset((cx + vULx) + t * (-vULx), (cy + vULy) + t * (-vULy)),
+                            end = Offset((cx + vULx) + t * (-vULx), (cy + vULy) + t * (-vULy) + vDNy),
+                            strokeWidth = if (k == 0 || k == 3) 4f else 2f
+                        )
+                        drawLine(
+                            color = gridColor,
+                            start = Offset(cx + vULx, cy + vULy + t * vDNy),
+                            end = Offset(cx, cy + t * vDNy),
+                            strokeWidth = if (k == 0 || k == 3) 4f else 2f
+                        )
+                        // Right face grid
+                        drawLine(
+                            color = gridColor,
+                            start = Offset(cx + t * vURx, cy + t * vURy),
+                            end = Offset(cx + t * vURx, cy + t * vURy + vDNy),
+                            strokeWidth = if (k == 0 || k == 3) 4f else 2f
+                        )
+                        drawLine(
+                            color = gridColor,
+                            start = Offset(cx, cy + t * vDNy),
+                            end = Offset(cx + vURx, cy + vURy + t * vDNy),
+                            strokeWidth = if (k == 0 || k == 3) 4f else 2f
+                        )
+                    }
+
+                    // Draw 27 live detected sticker dots + 3 center target rings
+                    fun drawFaceDots(role: IsoFaceRole, liveColors: List<CubeColor>?, expectedCenter: CubeColor, aligned: Boolean) {
+                        val dotRadius = r * 0.085f
+                        for (row in 0 until 3) {
+                            for (col in 0 until 3) {
+                                val local = row * 3 + col
+                                val pt = liveDetector.getIsometricStickerCenter(role, row, col, w, h)
+                                val center = Offset(pt.x, pt.y)
+                                val isCenter = local == 4
+                                val fill = liveColors?.getOrNull(local)?.composeColor
+                                    ?: if (isCenter) expectedCenter.composeColor.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.25f)
+                                drawCircle(
+                                    color = fill,
+                                    radius = if (isCenter) dotRadius * 1.45f else dotRadius,
+                                    center = center
                                 )
-                            }, ContextCompat.getMainExecutor(ctx))
+                                val strokeColor = when {
+                                    isCenter && liveColors != null && aligned -> Color(0xFF34D399)
+                                    isCenter && liveColors != null -> Color(0xFFFBBF24)
+                                    else -> Color.White
+                                }
+                                drawCircle(
+                                    color = strokeColor,
+                                    radius = if (isCenter) dotRadius * 1.45f else dotRadius,
+                                    center = center,
+                                    style = Stroke(width = if (isCenter) 4.5f else 2.2f)
+                                )
+                            }
                         }
                     }
+
+                    drawFaceDots(IsoFaceRole.TOP, liveDetection?.topColors, activeShot.topFace.defaultColor, topAligned)
+                    drawFaceDots(IsoFaceRole.LEFT, liveDetection?.leftColors, activeShot.leftFace.defaultColor, leftAligned)
+                    drawFaceDots(IsoFaceRole.RIGHT, liveDetection?.rightColors, activeShot.rightFace.defaultColor, rightAligned)
+                }
+
+                // 3 Corner Center Alignment Badges (Top, Left, Right)
+                CornerFaceBadge(
+                    color = activeShot.topFace.defaultColor,
+                    label = activeShot.topFace.defaultColor.label(state.language),
+                    aligned = if (liveDetection == null) null else topAligned,
+                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp)
                 )
-            } else {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
+                CornerFaceBadge(
+                    color = activeShot.leftFace.defaultColor,
+                    label = activeShot.leftFace.defaultColor.label(state.language),
+                    aligned = if (liveDetection == null) null else leftAligned,
+                    modifier = Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 8.dp)
+                )
+                CornerFaceBadge(
+                    color = activeShot.rightFace.defaultColor,
+                    label = activeShot.rightFace.defaultColor.label(state.language),
+                    aligned = if (liveDetection == null) null else rightAligned,
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 8.dp)
+                )
+
+                // Isometric 3-face watermark with directional turn arrow
+                Surface(
+                    color = Color(0xCC0B0E14),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)
                 ) {
-                    OutlinedButton(onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) }) {
-                        Icon(Icons.Default.CameraAlt, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.mode_camera))
-                    }
-                }
-            }
-
-            // 3x3 Grid + 4 Colored Neighbor Edge Strips + Translucent Center Target
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val side = minOf(size.width, size.height) * AppConfig.Vision.OVERLAY_GRID_FRACTION
-                val left = (size.width - side) / 2f
-                val top = (size.height - side) / 2f
-                val step = side / AppConfig.GRID_SIZE
-
-                // 4 neighbor color guide bars around the grid
-                val barThickness = 14f
-                val barGap = 18f
-                drawRoundRect(
-                    color = neighbors.top.defaultColor.composeColor,
-                    topLeft = Offset(left + side * 0.2f, (top - barGap - barThickness).coerceAtLeast(8f)),
-                    size = Size(side * 0.6f, barThickness),
-                    cornerRadius = CornerRadius(8f, 8f)
-                )
-                drawRoundRect(
-                    color = neighbors.bottom.defaultColor.composeColor,
-                    topLeft = Offset(left + side * 0.2f, top + side + barGap),
-                    size = Size(side * 0.6f, barThickness),
-                    cornerRadius = CornerRadius(8f, 8f)
-                )
-                drawRoundRect(
-                    color = neighbors.left.defaultColor.composeColor,
-                    topLeft = Offset((left - barGap - barThickness).coerceAtLeast(8f), top + side * 0.2f),
-                    size = Size(barThickness, side * 0.6f),
-                    cornerRadius = CornerRadius(8f, 8f)
-                )
-                drawRoundRect(
-                    color = neighbors.right.defaultColor.composeColor,
-                    topLeft = Offset(left + side + barGap, top + side * 0.2f),
-                    size = Size(barThickness, side * 0.6f),
-                    cornerRadius = CornerRadius(8f, 8f)
-                )
-
-                // Translucent center square watermark matching target face color
-                drawRoundRect(
-                    color = activeFace.defaultColor.composeColor.copy(alpha = 0.52f),
-                    topLeft = Offset(left + step + step * 0.15f, top + step + step * 0.15f),
-                    size = Size(step * 0.7f, step * 0.7f),
-                    cornerRadius = CornerRadius(12f, 12f)
-                )
-
-                for (i in 0..AppConfig.GRID_SIZE) {
-                    drawLine(
-                        color = Color.White.copy(alpha = 0.92f),
-                        start = Offset(left + i * step, top),
-                        end = Offset(left + i * step, top + side),
-                        strokeWidth = 4f
-                    )
-                    drawLine(
-                        color = Color.White.copy(alpha = 0.92f),
-                        start = Offset(left, top + i * step),
-                        end = Offset(left + side, top + i * step),
-                        strokeWidth = 4f
+                    CornerShotWatermark(
+                        shot = activeShot,
+                        alpha = 0.96f,
+                        showTurnArrow = true,
+                        modifier = Modifier.padding(5.dp).size(50.dp)
                     )
                 }
-            }
-
-            // Visual Isometric 3D Cube Watermark in top-end corner
-            Surface(
-                color = Color(0xAA0B0E14),
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(10.dp)
-            ) {
-                IsometricCubeWatermark(
-                    activeFace = activeFace,
-                    alpha = 0.92f,
-                    modifier = Modifier.padding(6.dp).size(54.dp)
-                )
             }
         }
 
-        // Physical Hand-Rotation Coaching Card
+        // 6-Face multi-view coverage tracker (U:3x, R:3x, B:3x, F:2x, D:2x, L:2x)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            AppConfig.STANDARD_CAPTURE_ORDER.forEach { face ->
+                val count = state.faceObservationCounts[face] ?: 0
+                Surface(
+                    color = if (count > 0) MaterialTheme.colorScheme.secondaryContainer
+                    else MaterialTheme.colorScheme.surfaceVariant,
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(11.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(face.defaultColor.composeColor)
+                                .border(0.8.dp, Color.Black.copy(alpha = 0.3f), RoundedCornerShape(3.dp))
+                        )
+                        Spacer(Modifier.width(3.dp))
+                        Text(
+                            text = "\${count}×",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
+
+        // Coaching Card for active corner shot
         Surface(
             tonalElevation = 2.dp,
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                IsometricCubeWatermark(activeFace = activeFace, modifier = Modifier.size(44.dp))
-                Column(modifier = Modifier.weight(1f)) {
+                CornerShotWatermark(
+                    shot = activeShot,
+                    showTurnArrow = true,
+                    modifier = Modifier.size(46.dp)
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.primary,
+                        shape = RoundedCornerShape(6.dp)
+                    ) {
+                        Text(
+                            text = activeShot.motionLabel(state.language),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                        )
+                    }
                     Text(
-                        text = activeFace.title(state.language),
-                        style = MaterialTheme.typography.labelLarge,
+                        text = activeShot.title(state.language),
+                        style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = activeFace.coachHint(state.language),
+                        text = activeShot.hint(state.language),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1164,7 +1543,7 @@ fun CameraScannerScreen(
             }
         }
 
-        // Thumb-zone Capture, Gallery & Demo Controls
+        // Capture, Gallery, Demo & Reconstruct Controls
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1172,19 +1551,19 @@ fun CameraScannerScreen(
             ) {
                 Button(
                     onClick = { previewViewRef?.bitmap?.let(onBitmapCaptured) },
-                    modifier = Modifier.weight(1f).height(48.dp)
+                    modifier = Modifier.weight(1f).height(46.dp)
                 ) {
                     Icon(Icons.Default.CameraAlt, contentDescription = null)
                     Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.capture_face))
+                    Text(captureBtnLabel, maxLines = 1)
                 }
                 OutlinedButton(
                     onClick = { galleryLauncher.launch("image/*") },
-                    modifier = Modifier.weight(0.75f).height(48.dp)
+                    modifier = Modifier.weight(0.68f).height(46.dp)
                 ) {
                     Icon(Icons.Default.PhotoLibrary, contentDescription = null)
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.import_gallery))
+                    Spacer(Modifier.width(4.dp))
+                    Text(stringResource(R.string.import_gallery), maxLines = 1)
                 }
             }
 
@@ -1201,14 +1580,66 @@ fun CameraScannerScreen(
                     Text(stringResource(R.string.demo_mode_cta), maxLines = 1)
                 }
 
-                if (state.capturedFaces.size == AppConfig.FACE_COUNT) {
+                if (state.capturedShots.isNotEmpty()) {
                     Button(
                         onClick = onProceedToValidation,
-                        modifier = Modifier.height(44.dp)
+                        colors = if (state.allShotsCaptured) {
+                            ButtonDefaults.buttonColors(containerColor = Color(0xFF16A34A))
+                        } else {
+                            ButtonDefaults.buttonColors()
+                        },
+                        modifier = Modifier.weight(1.1f).height(44.dp)
                     ) {
-                        Text(stringResource(R.string.tab_validation))
+                        Text(reconstructLabel, maxLines = 1)
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CornerFaceBadge(
+    color: CubeColor,
+    label: String,
+    aligned: Boolean?,
+    modifier: Modifier = Modifier
+) {
+    val borderColor = when (aligned) {
+        true -> Color(0xFF34D399)
+        false -> Color(0xFFFBBF24)
+        null -> Color.White.copy(alpha = 0.28f)
+    }
+    Surface(
+        color = Color(0xD90B0E14),
+        shape = RoundedCornerShape(8.dp),
+        modifier = modifier.border(1.2.dp, borderColor, RoundedCornerShape(8.dp))
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(11.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(color.composeColor)
+                    .border(1.dp, Color.White.copy(alpha = 0.7f), RoundedCornerShape(3.dp))
+            )
+            Text(
+                text = label,
+                color = Color.White,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold
+            )
+            if (aligned != null) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(if (aligned) Color(0xFF34D399) else Color(0xFFFBBF24))
+                )
             }
         }
     }
@@ -1219,8 +1650,8 @@ fun CameraScannerScreen(
     path: 'app/src/main/java/com/cubix/solver/ui/screens/CubeValidationScreen.kt',
     category: 'ui',
     language: 'kotlin',
-    summaryFr: 'Patron 2D interactif avec bouton Pivoter 90° par face, recalibration 6 centres et liste précise des erreurs',
-    summaryEn: 'Interactive 2D net with per-face 90° rotate button, 6-center recalibration & exact error diagnostics',
+    summaryFr: 'Patron 2D interactif avec bouton Pivoter 90° par face, recalibration 6 centres, diagnostic et assistant d’aide à la correction',
+    summaryEn: 'Interactive 2D net with per-face 90° rotate button, 6-center recalibration, diagnostics & interactive repair help assistant',
     content: `package com.cubix.solver.ui.screens
 
 import androidx.compose.foundation.background
@@ -1231,8 +1662,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.HelpOutline
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.RotateRight
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -1245,20 +1682,46 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.cubix.solver.R
+import com.cubix.solver.domain.model.AppLanguage
 import com.cubix.solver.domain.model.CubeColor
 import com.cubix.solver.domain.model.ValidationIssueKind
+import com.cubix.solver.domain.solver.CubeValidator
+import com.cubix.solver.domain.solver.FaceRotationFix
+import com.cubix.solver.domain.solver.OrientationFixMode
+import com.cubix.solver.domain.solver.SingleStickerFix
+import com.cubix.solver.domain.solver.StickerSwapSuggestion
 import com.cubix.solver.ui.viewmodel.CubeUiState
 
 @Composable
 fun CubeValidationScreen(
     state: CubeUiState,
     onUpdateFacelet: (Int, CubeColor) -> Unit,
+    onApplyFacelets: (List<CubeColor>) -> Unit,
     onRotateFace90: (Int) -> Unit,
     onRecalibrateCenters: () -> Unit,
     onSolve: () -> Unit
 ) {
     var selectedColor by remember { mutableStateOf(CubeColor.RED) }
+    var helpDialogOpen by remember { mutableStateOf(false) }
+    var highlightedIndices by remember { mutableStateOf<Set<Int>>(emptySet()) }
     val scrollState = rememberScrollState()
+    val validator = remember { CubeValidator() }
+    val copy = remember(state.language) { helpCopyFor(state.language) }
+
+    // Compute instant 1-tap auto-repair suggestions right on screen whenever invalid
+    val autoRotationFix: FaceRotationFix? = remember(state.facelets, state.validation.isValid) {
+        if (!state.validation.isValid) validator.findValidFaceRotations(state.facelets) else null
+    }
+    val singleStickerFixes: List<SingleStickerFix> = remember(state.facelets, state.validation.isValid) {
+        if (!state.validation.isValid) validator.findSingleStickerFixes(state.facelets, 3) else emptyList()
+    }
+    val swapSuggestions: List<StickerSwapSuggestion> = remember(state.facelets, state.validation.isValid, autoRotationFix) {
+        if (!state.validation.isValid && autoRotationFix == null && singleStickerFixes.isEmpty()) {
+            validator.findClosestStickerSwapFixes(state.facelets, 3)
+        } else {
+            emptyList()
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -1267,14 +1730,41 @@ fun CubeValidationScreen(
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        if (state.rawSamplesByFace.isNotEmpty()) {
-            OutlinedButton(
-                onClick = onRecalibrateCenters,
-                modifier = Modifier.fillMaxWidth()
+        // Action row: Recalibrate from 5-shot centers + Interactive Help Guide
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (state.capturedShots.isNotEmpty()) {
+                OutlinedButton(
+                    onClick = {
+                        highlightedIndices = emptySet()
+                        onRecalibrateCenters()
+                    },
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                ) {
+                    Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.recalibrate_centers), maxLines = 1)
+                }
+            }
+            FilledTonalButton(
+                onClick = { helpDialogOpen = true },
+                modifier = if (state.capturedShots.isNotEmpty()) Modifier.weight(1f) else Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                colors = if (!state.validation.isValid) {
+                    ButtonDefaults.filledTonalButtonColors(
+                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer
+                    )
+                } else {
+                    ButtonDefaults.filledTonalButtonColors()
+                }
             ) {
-                Icon(Icons.Default.Tune, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.recalibrate_centers))
+                Icon(Icons.Default.HelpOutline, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.help_button), maxLines = 1)
             }
         }
 
@@ -1287,28 +1777,52 @@ fun CubeValidationScreen(
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Spacer(Modifier.width(76.dp))
-                    FaceCard2D(0, state.facelets, state.validation.faultyIndices, onRotateFace90) {
+                    FaceCard2D(0, state.facelets, state.validation.faultyIndices, highlightedIndices, {
+                        highlightedIndices = emptySet()
+                        onRotateFace90(it)
+                    }) {
+                        highlightedIndices = emptySet()
                         onUpdateFacelet(it, selectedColor)
                     }
                     Spacer(Modifier.width(158.dp))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FaceCard2D(4, state.facelets, state.validation.faultyIndices, onRotateFace90) {
+                    FaceCard2D(4, state.facelets, state.validation.faultyIndices, highlightedIndices, {
+                        highlightedIndices = emptySet()
+                        onRotateFace90(it)
+                    }) {
+                        highlightedIndices = emptySet()
                         onUpdateFacelet(it, selectedColor)
                     }
-                    FaceCard2D(2, state.facelets, state.validation.faultyIndices, onRotateFace90) {
+                    FaceCard2D(2, state.facelets, state.validation.faultyIndices, highlightedIndices, {
+                        highlightedIndices = emptySet()
+                        onRotateFace90(it)
+                    }) {
+                        highlightedIndices = emptySet()
                         onUpdateFacelet(it, selectedColor)
                     }
-                    FaceCard2D(1, state.facelets, state.validation.faultyIndices, onRotateFace90) {
+                    FaceCard2D(1, state.facelets, state.validation.faultyIndices, highlightedIndices, {
+                        highlightedIndices = emptySet()
+                        onRotateFace90(it)
+                    }) {
+                        highlightedIndices = emptySet()
                         onUpdateFacelet(it, selectedColor)
                     }
-                    FaceCard2D(5, state.facelets, state.validation.faultyIndices, onRotateFace90) {
+                    FaceCard2D(5, state.facelets, state.validation.faultyIndices, highlightedIndices, {
+                        highlightedIndices = emptySet()
+                        onRotateFace90(it)
+                    }) {
+                        highlightedIndices = emptySet()
                         onUpdateFacelet(it, selectedColor)
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Spacer(Modifier.width(76.dp))
-                    FaceCard2D(3, state.facelets, state.validation.faultyIndices, onRotateFace90) {
+                    FaceCard2D(3, state.facelets, state.validation.faultyIndices, highlightedIndices, {
+                        highlightedIndices = emptySet()
+                        onRotateFace90(it)
+                    }) {
+                        highlightedIndices = emptySet()
                         onUpdateFacelet(it, selectedColor)
                     }
                     Spacer(Modifier.width(158.dp))
@@ -1382,7 +1896,6 @@ fun CubeValidationScreen(
                         color = MaterialTheme.colorScheme.error
                     )
 
-                    // Exact per-color count deltas (+N / -N)
                     if (state.validation.colorDeltas.isNotEmpty()) {
                         val deltaLine = state.validation.colorDeltas.entries.joinToString(" · ") { (c, d) ->
                             val sign = if (d > 0) "+\$d" else "\$d"
@@ -1421,6 +1934,139 @@ fun CubeValidationScreen(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+
+                    // Inline 1-tap Auto-Repair banners right above Solve button
+                    if (autoRotationFix != null) {
+                        val modeHint = when (autoRotationFix.mode) {
+                            OrientationFixMode.SWAP_LR -> " (R ↔ L)"
+                            OrientationFixMode.MIRROR -> " (Mirror)"
+                            OrientationFixMode.ROTATIONS -> ""
+                        }
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = copy.autoRotTitle + modeHint,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(text = copy.autoRotDesc, style = MaterialTheme.typography.bodySmall)
+                                Button(
+                                    onClick = {
+                                        highlightedIndices = emptySet()
+                                        onApplyFacelets(autoRotationFix.fixedFacelets)
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Icon(Icons.Default.AutoFixHigh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(copy.autoRotCta)
+                                }
+                            }
+                        }
+                    } else if (singleStickerFixes.isNotEmpty()) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.8f),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                val fix = singleStickerFixes.first()
+                                Text(
+                                    text = "\${fix.face.title(state.language)} (\${copy.rowPrefix}\${fix.row} \${copy.colPrefix}\${fix.col}): \${fix.fromColor.label(state.language)} → \${fix.toColor.label(state.language)}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    OutlinedButton(
+                                        onClick = { highlightedIndices = setOf(fix.index) },
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(Icons.Default.Visibility, contentDescription = null, modifier = Modifier.size(14.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(copy.locateLabel, style = MaterialTheme.typography.labelSmall)
+                                    }
+                                    Button(
+                                        onClick = {
+                                            highlightedIndices = emptySet()
+                                            onUpdateFacelet(fix.index, fix.toColor)
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(Icons.Default.AutoFixHigh, contentDescription = null, modifier = Modifier.size(14.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(copy.swapLabel, style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
+                            }
+                        }
+                    } else if (swapSuggestions.isNotEmpty()) {
+                        val s = swapSuggestions.first()
+                        Surface(
+                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = copy.swapsTitle,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "\${s.faceA.title(state.language)} (\${copy.rowPrefix}\${s.rowA} \${copy.colPrefix}\${s.colA}) ↔ \${s.faceB.title(state.language)} (\${copy.rowPrefix}\${s.rowB} \${copy.colPrefix}\${s.colB})",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    OutlinedButton(
+                                        onClick = { highlightedIndices = setOf(s.indexA, s.indexB) },
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(Icons.Default.Visibility, contentDescription = null, modifier = Modifier.size(14.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(copy.locateLabel, style = MaterialTheme.typography.labelSmall)
+                                    }
+                                    Button(
+                                        onClick = {
+                                            val updated = state.facelets.toMutableList()
+                                            val tmp = updated[s.indexA]
+                                            updated[s.indexA] = updated[s.indexB]
+                                            updated[s.indexB] = tmp
+                                            highlightedIndices = emptySet()
+                                            onApplyFacelets(updated)
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(Icons.Default.SwapHoriz, contentDescription = null, modifier = Modifier.size(14.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(copy.swapLabel, style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    OutlinedButton(
+                        onClick = { helpDialogOpen = true },
+                        modifier = Modifier.fillMaxWidth().padding(top = 2.dp)
+                    ) {
+                        Icon(Icons.Default.HelpOutline, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.help_button))
+                    }
                 }
             }
         }
@@ -1433,6 +2079,562 @@ fun CubeValidationScreen(
             Text(stringResource(R.string.solve_button))
         }
     }
+
+    if (helpDialogOpen) {
+        ValidationHelpDialog(
+            state = state,
+            autoRotationFix = autoRotationFix,
+            swapSuggestions = swapSuggestions,
+            onDismiss = { helpDialogOpen = false },
+            onApplyAutoRotation = { fixed ->
+                highlightedIndices = emptySet()
+                onApplyFacelets(fixed)
+                helpDialogOpen = false
+            },
+            onHighlightPair = { idxA, idxB ->
+                highlightedIndices = setOf(idxA, idxB)
+                helpDialogOpen = false
+            },
+            onApplySwap = { idxA, idxB ->
+                val updated = state.facelets.toMutableList()
+                val tmp = updated[idxA]
+                updated[idxA] = updated[idxB]
+                updated[idxB] = tmp
+                highlightedIndices = emptySet()
+                onApplyFacelets(updated)
+                helpDialogOpen = false
+            }
+        )
+    }
+}
+
+private data class HelpCopy(
+    val modalTitle: String,
+    val allGoodTitle: String,
+    val allGoodDesc: String,
+    val autoRotTitle: String,
+    val autoRotDesc: String,
+    val autoRotCta: String,
+    val swapsTitle: String,
+    val swapsDesc: String,
+    val locateLabel: String,
+    val swapLabel: String,
+    val sameFaceTag: String,
+    val rowPrefix: String,
+    val colPrefix: String,
+    val orientationTitle: String,
+    val orientationDesc: String,
+    val physicalNote: String
+)
+
+private fun helpCopyFor(lang: AppLanguage): HelpCopy = when (lang) {
+    AppLanguage.FR -> HelpCopy(
+        modalTitle = "Diagnostic & Guide de correction",
+        allGoodTitle = "Aucune erreur détectée",
+        allGoodDesc = "Votre cube est mathématiquement valide et prêt à être résolu en 3D.",
+        autoRotTitle = "Orientation corrigible automatiquement !",
+        autoRotDesc = "Vos 54 couleurs sont justes, mais une ou plusieurs faces ont été scannées tournées.",
+        autoRotCta = "Corriger l’orientation automatiquement",
+        swapsTitle = "Paires de cases à vérifier en priorité",
+        swapsDesc = "Vos 9/9 couleurs sont bonnes. Vérifiez ces paires sur votre vrai cube — l’une d’elles rend le cube valide :",
+        locateLabel = "Localiser",
+        swapLabel = "Échanger",
+        sameFaceTag = "Même face",
+        rowPrefix = "L",
+        colPrefix = "C",
+        orientationTitle = "Rappel d’orientation des 6 faces",
+        orientationDesc = "Vert, Rouge, Bleu et Orange ont le Blanc en haut. La face Blanche a le Bleu en haut. La face Jaune a le Vert en haut.",
+        physicalNote = "Note : si votre vrai cube s’est déjà démonté ou qu’un coin a été tourné à la main, il est impossible à résoudre sans replacer physiquement la pièce."
+    )
+    AppLanguage.AR -> HelpCopy(
+        modalTitle = "دليل التشخيص والتصحيح",
+        allGoodTitle = "لا توجد أي أخطاء",
+        allGoodDesc = "المكعب صحيح رياضياً وجاهز للحل ثلاثي الأبعاد.",
+        autoRotTitle = "تم إيجاد تصحيح تلقائي للاتجاه!",
+        autoRotDesc = "الألوان الـ 54 صحيحة، ولكن تم مسح وجه واحد أو أكثر بشكل مدوّر.",
+        autoRotCta = "تصحيح الاتجاه تلقائياً",
+        swapsTitle = "أزواج المربعات المقترح فحصها أولاً",
+        swapsDesc = "جميع الألوان مكتملة 9/9. قارن هذه الأزواج مع مكعبك الحقيقي — تبديل أحدها يصلح المكعب فوراً:",
+        locateLabel = "تحديد",
+        swapLabel = "تبديل",
+        sameFaceTag = "نفس الوجه",
+        rowPrefix = "ص",
+        colPrefix = "ع",
+        orientationTitle = "تذكير اتجاه الأوجه الستة",
+        orientationDesc = "الأخضر والأحمر والأزرق والبرتقالي يكون الأبيض بالأعلى. الوجه الأبيض يكون الأزرق بالأعلى. الوجه الأصفر يكون الأخضر بالأعلى.",
+        physicalNote = "ملاحظة: إذا تفكّك مكعبك الحقيقي سابقاً أو التفت زاوية باليد، فلا يمكن حله رياضياً إلا بإعادة القطعة لمكانها."
+    )
+    AppLanguage.ES -> HelpCopy(
+        modalTitle = "Diagnóstico y guía de corrección",
+        allGoodTitle = "Sin errores detectados",
+        allGoodDesc = "Tu cubo es matemáticamente válido y está listo para resolverse en 3D.",
+        autoRotTitle = "¡Corrección de orientación encontrada!",
+        autoRotDesc = "Tus 54 colores son correctos, pero una o más caras se escanearon giradas.",
+        autoRotCta = "Corregir orientación automáticamente",
+        swapsTitle = "Pares de casillas a revisar primero",
+        swapsDesc = "Todos los colores están en 9/9. Comprueba estos pares en tu cubo real — uno de ellos lo hace válido:",
+        locateLabel = "Ubicar",
+        swapLabel = "Intercambiar",
+        sameFaceTag = "Misma cara",
+        rowPrefix = "F",
+        colPrefix = "C",
+        orientationTitle = "Guía de orientación de las 6 caras",
+        orientationDesc = "Verde, Rojo, Azul y Naranja tienen Blanco arriba. Blanca tiene Azul arriba. Amarilla tiene Verde arriba.",
+        physicalNote = "Nota: si tu cubo real se desmontó alguna vez o una esquina se giró a mano, es imposible resolverlo sin reensamblar la pieza."
+    )
+    AppLanguage.DE -> HelpCopy(
+        modalTitle = "Diagnose & Korrekturhilfe",
+        allGoodTitle = "Keine Fehler gefunden",
+        allGoodDesc = "Dein Würfel ist mathematisch gültig und bereit für die 3D-Lösung.",
+        autoRotTitle = "Automatische Drehung gefunden!",
+        autoRotDesc = "Alle 54 Farben stimmen, aber eine oder mehrere Seiten wurden verdreht gescannt.",
+        autoRotCta = "Ausrichtung automatisch korrigieren",
+        swapsTitle = "Verdächtige Felderpaare zuerst prüfen",
+        swapsDesc = "Alle Farben sind 9/9. Prüfe diese Paare an deinem echten Würfel — ein Tausch macht ihn lösbar:",
+        locateLabel = "Zeigen",
+        swapLabel = "Tauschen",
+        sameFaceTag = "Gleiche Seite",
+        rowPrefix = "Z",
+        colPrefix = "S",
+        orientationTitle = "Ausrichtung der 6 Seiten",
+        orientationDesc = "Grün, Rot, Blau und Orange haben Weiß oben. Weiß hat Blau oben. Gelb hat Grün oben.",
+        physicalNote = "Hinweis: Wurde dein echter Würfel jemals zerlegt oder eine Ecke von Hand verdreht, muss das Teil physisch zurückgesetzt werden."
+    )
+    AppLanguage.EN -> HelpCopy(
+        modalTitle = "Diagnostic & Repair Guide",
+        allGoodTitle = "No errors detected",
+        allGoodDesc = "Your cube is mathematically valid and ready to solve in 3D.",
+        autoRotTitle = "Automatic orientation fix found!",
+        autoRotDesc = "All 54 sticker colors are right, but one or more faces were scanned rotated.",
+        autoRotCta = "Auto-fix face orientation",
+        swapsTitle = "Suspect sticker pairs to check first",
+        swapsDesc = "All colors are 9/9. Check these exact pairs on your physical cube — fixing one makes it valid:",
+        locateLabel = "Locate",
+        swapLabel = "Swap",
+        sameFaceTag = "Same face",
+        rowPrefix = "R",
+        colPrefix = "C",
+        orientationTitle = "6-face orientation reference",
+        orientationDesc = "Green, Red, Blue & Orange keep White on top. White face keeps Blue on top. Yellow face keeps Green on top.",
+        physicalNote = "Note: if your physical cube was ever disassembled or a corner was twisted by hand, it cannot be solved until the piece is fixed physically."
+    )
+}
+
+private fun issueGuideFor(kind: ValidationIssueKind, lang: AppLanguage): Triple<String, String, String> = when (lang) {
+    AppLanguage.FR -> when (kind) {
+        ValidationIssueKind.COLOR_COUNTS -> Triple(
+            "Nombre de couleurs déséquilibré",
+            "La caméra a confondu deux couleurs proches (souvent Rouge ↔ Orange ou Blanc ↔ Jaune).",
+            "Touchez la couleur manquante (-1) dans la palette puis corrigez une case d’une couleur en trop (+1)."
+        )
+        ValidationIssueKind.DUPLICATE_CENTERS -> Triple(
+            "Deux faces ont le même centre",
+            "Chaque face possède un centre fixe unique.",
+            "Corrigez les centres entourés en rouge pour avoir les 6 couleurs différentes."
+        )
+        ValidationIssueKind.INVALID_CORNER -> Triple(
+            "Coin impossible ou en double",
+            "Un coin réunit 3 couleurs incompatibles (ex. Blanc+Jaune) ou apparaît deux fois.",
+            "Vérifiez les cases entourées en rouge sur votre vrai cube ou essayez le bouton 90°."
+        )
+        ValidationIssueKind.CORNER_TWIST -> Triple(
+            "Un coin est pivoté sur lui-même",
+            "Toutes les pièces existent mais l’orientation des 8 coins est impossible.",
+            "Vérifiez les coins Blanc/Jaune sur votre vrai cube ou testez une paire suggérée ci-dessus."
+        )
+        ValidationIssueKind.INVALID_EDGE -> Triple(
+            "Arête impossible ou en double",
+            "Une arête associe deux couleurs opposées (ex. Vert+Bleu) ou existe en double.",
+            "Vérifiez les cases entourées en rouge sur votre cube réel."
+        )
+        ValidationIssueKind.EDGE_FLIP -> Triple(
+            "Une arête est retournée",
+            "Deux stickers d’une arête ont été lus à l’envers.",
+            "Vérifiez les 12 arêtes (milieux des bords) contre votre vrai cube."
+        )
+        ValidationIssueKind.PERMUTATION_PARITY -> Triple(
+            "2 pièces semblent échangées (parité globale)",
+            "Vos 9/9 couleurs, 8 coins et 12 arêtes existent tous, mais 2 pièces sont permutées.",
+            "Comparez les paires suggérées ci-dessus avec votre vrai cube (Ligne/Colonne) et vérifiez l’orientation Blanc/Jaune."
+        )
+    }
+    AppLanguage.AR -> when (kind) {
+        ValidationIssueKind.COLOR_COUNTS -> Triple(
+            "عدد الألوان غير متوازن",
+            "التبست الكاميرا بين لونين متقاربين (غالباً أحمر ↔ برتقالي أو أبيض ↔ أصفر).",
+            "اختر اللون الناقص (-1) من اللوحة ثم اضغط على مربع خاطئ من اللون الزائد (+1)."
+        )
+        ValidationIssueKind.DUPLICATE_CENTERS -> Triple(
+            "وجهان لهما نفس لون المركز",
+            "لكل وجه مركز فريد ثابت.",
+            "صحّح المراكز المحددة بالأحمر لتصبح الألوان الستة مختلفة."
+        )
+        ValidationIssueKind.INVALID_CORNER -> Triple(
+            "زاوية مستحيلة أو مكررة",
+            "تجمع الزاوية ألواناً متقابلة أو تظهر مرتين، غالباً بسبب وجه مدوّر 90°.",
+            "افحص المربعات المحددة بالأحمر على مكعبك الحقيقي أو جرّب زر 90°."
+        )
+        ValidationIssueKind.CORNER_TWIST -> Triple(
+            "إحدى الزوايا ملتوية",
+            "كل القطع موجودة لكن اتجاه الزوايا مستحيل رياضياً.",
+            "تحقق من الزوايا على مكعبك الحقيقي أو جرّب الأزواج المقترحة أعلاه."
+        )
+        ValidationIssueKind.INVALID_EDGE -> Triple(
+            "حافة مستحيلة أو مكررة",
+            "حافة تحمل لونين متقابلين أو مكررة مرتين.",
+            "افحص المربعات المحددة بالأحمر على مكعبك الحقيقي."
+        )
+        ValidationIssueKind.EDGE_FLIP -> Triple(
+            "حافة مقلوبة",
+            "تمت قراءة ملصقي حافة بشكل معكوس.",
+            "راجع الحواف الـ 12 (منتصف الأضلاع) مقارنة بمكعبك الحقيقي."
+        )
+        ValidationIssueKind.PERMUTATION_PARITY -> Triple(
+            "قطعتان متبادلتان (تكافؤ عام)",
+            "الألوان الـ 9/9 والزوايا والحواف كلها موجودة، لكن هناك تبديل بين قطعتين.",
+            "قارن الأزواج المقترحة أعلاه مع مكعبك الحقيقي وتأكد من اتجاه الأبيض والأصفر."
+        )
+    }
+    AppLanguage.ES -> when (kind) {
+        ValidationIssueKind.COLOR_COUNTS -> Triple(
+            "Cantidad de colores desigual",
+            "La cámara confundió dos tonos cercanos (Rojo ↔ Naranja o Blanco ↔ Amarillo).",
+            "Elige el color faltante (-1) en la paleta y toca una casilla errónea del color sobrante (+1)."
+        )
+        ValidationIssueKind.DUPLICATE_CENTERS -> Triple(
+            "Dos caras comparten centro",
+            "Cada centro debe tener un color único.",
+            "Corrige los centros marcados en rojo para tener los 6 colores distintos."
+        )
+        ValidationIssueKind.INVALID_CORNER -> Triple(
+            "Esquina imposible o duplicada",
+            "Una esquina mezcla colores opuestos o se repite; suele ocurrir si una cara se escaneó girada.",
+            "Revisa las casillas en rojo en tu cubo real o pulsa 90° en esa cara."
+        )
+        ValidationIssueKind.CORNER_TWIST -> Triple(
+            "Una esquina está girada",
+            "Todas las piezas existen pero la orientación total de esquinas es imposible.",
+            "Comprueba tus esquinas físicas o revisa los pares sugeridos arriba."
+        )
+        ValidationIssueKind.INVALID_EDGE -> Triple(
+            "Arista imposible o duplicada",
+            "Una arista tiene colores opuestos o aparece dos veces.",
+            "Revisa las casillas en rojo comparándolas con tu cubo real."
+        )
+        ValidationIssueKind.EDGE_FLIP -> Triple(
+            "Una arista está volteada",
+            "Dos colores de una arista se leyeron invertidos.",
+            "Revisa las 12 aristas (centros de bordes) frente a tu cubo físico."
+        )
+        ValidationIssueKind.PERMUTATION_PARITY -> Triple(
+            "2 piezas parecen intercambiadas",
+            "Los 9/9 colores, 8 esquinas y 12 aristas existen, pero dos piezas están permutadas.",
+            "Compara los pares sugeridos arriba con tu cubo real y verifica la orientación de Blanca y Amarilla."
+        )
+    }
+    AppLanguage.DE -> when (kind) {
+        ValidationIssueKind.COLOR_COUNTS -> Triple(
+            "Ungleiche Farbzahl",
+            "Die Kamera hat ähnliche Farben verwechselt (oft Rot ↔ Orange oder Weiß ↔ Gelb).",
+            "Wähle die fehlende Farbe (-1) und tippe auf ein falsches Feld der überzähligen Farbe (+1)."
+        )
+        ValidationIssueKind.DUPLICATE_CENTERS -> Triple(
+            "Zwei Seiten haben dasselbe Zentrum",
+            "Jede der 6 Mitten muss eindeutig sein.",
+            "Korrigiere die rot markierten Mittelfelder."
+        )
+        ValidationIssueKind.INVALID_CORNER -> Triple(
+            "Unmögliche oder doppelte Ecke",
+            "Eine Ecke enthält gegenüberliegende Farben oder existiert doppelt (oft durch eine gedrehte Seite).",
+            "Prüfe die rot markierten Felder oder tippe auf 90°."
+        )
+        ValidationIssueKind.CORNER_TWIST -> Triple(
+            "Eine Ecke ist verdreht",
+            "Alle Steine existieren, aber die Eck-Orientierung ist mathematisch unmöglich.",
+            "Prüfe die Ecken an deinem echten Würfel oder die Vorschläge oben."
+        )
+        ValidationIssueKind.INVALID_EDGE -> Triple(
+            "Unmögliche oder doppelte Kante",
+            "Eine Kante enthält gegenüberliegende Farben oder ist doppelt vorhanden.",
+            "Prüfe die rot markierten Felder an deinem Würfel."
+        )
+        ValidationIssueKind.EDGE_FLIP -> Triple(
+            "Eine Kante ist umgedreht",
+            "Zwei Farben einer Kante wurden vertauscht erkannt.",
+            "Prüfe die 12 Kanten (Randmitten) an deinem echten Würfel."
+        )
+        ValidationIssueKind.PERMUTATION_PARITY -> Triple(
+            "2 Steine scheinen vertauscht",
+            "Alle 9/9 Farben, 8 Ecken und 12 Kanten sind da, aber zwei Steine sind vertauscht.",
+            "Vergleiche die vorgeschlagenen Paare oben direkt mit deinem echten Würfel."
+        )
+    }
+    AppLanguage.EN -> when (kind) {
+        ValidationIssueKind.COLOR_COUNTS -> Triple(
+            "Unbalanced color counts",
+            "The camera likely confused two similar colors (often Red ↔ Orange or White ↔ Yellow).",
+            "Pick the missing color (-1) from the palette and tap a misread sticker of an excess color (+1)."
+        )
+        ValidationIssueKind.DUPLICATE_CENTERS -> Triple(
+            "Two faces share the same center",
+            "Every center sticker on a Rubik’s Cube is unique.",
+            "Fix the red-outlined center stickers so all 6 centers have distinct colors."
+        )
+        ValidationIssueKind.INVALID_CORNER -> Triple(
+            "Impossible or duplicate corner",
+            "A corner mixes opposite colors or appears twice — often because a face was scanned rotated 90°.",
+            "Check the red-outlined stickers on your real cube or tap 90° on that face."
+        )
+        ValidationIssueKind.CORNER_TWIST -> Triple(
+            "A corner is twisted in place",
+            "All pieces exist, but total corner orientation is impossible.",
+            "Check White/Yellow corners on your real cube or try the suggested pairs above."
+        )
+        ValidationIssueKind.INVALID_EDGE -> Triple(
+            "Impossible or duplicate edge",
+            "An edge combines opposite colors or appears twice.",
+            "Inspect the red-outlined stickers against your physical cube."
+        )
+        ValidationIssueKind.EDGE_FLIP -> Triple(
+            "An edge is flipped",
+            "Two stickers on an edge were read swapped.",
+            "Check the 12 edges (middle of each border) against your physical cube."
+        )
+        ValidationIssueKind.PERMUTATION_PARITY -> Triple(
+            "2 pieces appear swapped (parity)",
+            "All 9/9 colors, 8 corners, and 12 edges exist, yet two pieces are swapped.",
+            "Compare the suggested pairs above directly with your real cube (Row/Col) and check White/Yellow face orientation."
+        )
+    }
+}
+
+@Composable
+private fun ValidationHelpDialog(
+    state: CubeUiState,
+    autoRotationFix: FaceRotationFix?,
+    swapSuggestions: List<StickerSwapSuggestion>,
+    onDismiss: () -> Unit,
+    onApplyAutoRotation: (List<CubeColor>) -> Unit,
+    onHighlightPair: (Int, Int) -> Unit,
+    onApplySwap: (Int, Int) -> Unit
+) {
+    val copy = remember(state.language) { helpCopyFor(state.language) }
+    val uniqueKinds = remember(state.validation.issues) {
+        state.validation.issues.map { it.kind }.distinct()
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.help_close))
+            }
+        },
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Default.HelpOutline,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(copy.modalTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (state.validation.isValid) {
+                    Surface(
+                        color = Color(0xFF16A34A).copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Color(0xFF16A34A))
+                            Spacer(Modifier.width(8.dp))
+                            Column {
+                                Text(copy.allGoodTitle, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+                                Text(copy.allGoodDesc, style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                } else {
+                    // 1. Automatic 1-tap orientation fix if detected
+                    if (autoRotationFix != null) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(copy.autoRotTitle, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+                                Text(copy.autoRotDesc, style = MaterialTheme.typography.bodySmall)
+                                Button(
+                                    onClick = { onApplyAutoRotation(autoRotationFix.fixedFacelets) },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Icon(Icons.Default.AutoFixHigh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(copy.autoRotCta)
+                                }
+                            }
+                        }
+                    }
+
+                    // 2. Plain-language explanation of active errors
+                    uniqueKinds.forEach { kind ->
+                        val (title, why, how) = issueGuideFor(kind, state.language)
+                        Surface(
+                            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = title,
+                                    fontWeight = FontWeight.Bold,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                                Text(text = why, style = MaterialTheme.typography.bodySmall)
+                                Text(
+                                    text = "→ \$how",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
+
+                    // 3. Ranked 2-sticker swap suggestions
+                    if (swapSuggestions.isNotEmpty()) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(copy.swapsTitle, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+                                Text(copy.swapsDesc, style = MaterialTheme.typography.bodySmall)
+
+                                swapSuggestions.forEach { s ->
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.surface,
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(14.dp)
+                                                        .clip(RoundedCornerShape(3.dp))
+                                                        .background(s.colorA.composeColor)
+                                                        .border(1.dp, Color.Black.copy(alpha = 0.3f), RoundedCornerShape(3.dp))
+                                                )
+                                                Text(
+                                                    text = "\${s.faceA.title(state.language)} (\${copy.rowPrefix}\${s.rowA} \${copy.colPrefix}\${s.colA})",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.SemiBold
+                                                )
+                                            }
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(14.dp)
+                                                        .clip(RoundedCornerShape(3.dp))
+                                                        .background(s.colorB.composeColor)
+                                                        .border(1.dp, Color.Black.copy(alpha = 0.3f), RoundedCornerShape(3.dp))
+                                                )
+                                                Text(
+                                                    text = "\${s.faceB.title(state.language)} (\${copy.rowPrefix}\${s.rowB} \${copy.colPrefix}\${s.colB})",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.SemiBold
+                                                )
+                                            }
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                OutlinedButton(
+                                                    onClick = { onHighlightPair(s.indexA, s.indexB) },
+                                                    modifier = Modifier.weight(1f),
+                                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)
+                                                ) {
+                                                    Icon(Icons.Default.Visibility, contentDescription = null, modifier = Modifier.size(14.dp))
+                                                    Spacer(Modifier.width(4.dp))
+                                                    Text(copy.locateLabel, style = MaterialTheme.typography.labelSmall)
+                                                }
+                                                Button(
+                                                    onClick = { onApplySwap(s.indexA, s.indexB) },
+                                                    modifier = Modifier.weight(1f),
+                                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)
+                                                ) {
+                                                    Icon(Icons.Default.SwapHoriz, contentDescription = null, modifier = Modifier.size(14.dp))
+                                                    Spacer(Modifier.width(4.dp))
+                                                    Text(copy.swapLabel, style = MaterialTheme.typography.labelSmall)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 4. 6-Face orientation reminder + physical cube note
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Info, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(copy.orientationTitle, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+                        }
+                        Text(copy.orientationDesc, style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            text = copy.physicalNote,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+    )
 }
 
 @Composable
@@ -1440,6 +2642,7 @@ private fun FaceCard2D(
     faceIndex: Int,
     facelets: List<CubeColor>,
     faultyIndices: Set<Int>,
+    highlightedIndices: Set<Int>,
     onRotateFace90: (Int) -> Unit,
     onStickerClick: (Int) -> Unit
 ) {
@@ -1486,6 +2689,7 @@ private fun FaceCard2D(
                     for (col in 0 until 3) {
                         val globalIndex = faceIndex * 9 + row * 3 + col
                         val isFaulty = globalIndex in faultyIndices
+                        val isHighlighted = globalIndex in highlightedIndices
                         Box(
                             modifier = Modifier
                                 .weight(1f)
@@ -1493,11 +2697,19 @@ private fun FaceCard2D(
                                 .clip(RoundedCornerShape(3.dp))
                                 .background(facelets[globalIndex].composeColor)
                                 .then(
-                                    if (isFaulty) Modifier.border(
-                                        2.dp,
-                                        Color(0xFFEF4444),
-                                        RoundedCornerShape(3.dp)
-                                    ) else Modifier
+                                    when {
+                                        isHighlighted -> Modifier.border(
+                                            2.5.dp,
+                                            Color(0xFF06B6D4),
+                                            RoundedCornerShape(3.dp)
+                                        )
+                                        isFaulty -> Modifier.border(
+                                            2.dp,
+                                            Color(0xFFEF4444),
+                                            RoundedCornerShape(3.dp)
+                                        )
+                                        else -> Modifier
+                                    }
                                 )
                                 .clickable { onStickerClick(globalIndex) }
                         )
@@ -1943,7 +3155,7 @@ private fun CubixRootScaffold(
             when (state.currentScreen) {
                 AppScreen.SCANNER -> CameraScannerScreen(
                     state = state,
-                    onSelectFace = viewModel::selectGuidedFace,
+                    onSelectShot = viewModel::selectShot,
                     onBitmapCaptured = viewModel::processCapturedBitmap,
                     onLaunchDemo = viewModel::launchDemoMode,
                     onProceedToValidation = { viewModel.navigateTo(AppScreen.VALIDATION) }
@@ -1951,6 +3163,7 @@ private fun CubixRootScaffold(
                 AppScreen.VALIDATION -> CubeValidationScreen(
                     state = state,
                     onUpdateFacelet = viewModel::updateFacelet,
+                    onApplyFacelets = viewModel::applyFacelets,
                     onRotateFace90 = viewModel::rotateFace90,
                     onRecalibrateCenters = viewModel::recalibrateFromCenters,
                     onSolve = viewModel::solveValidatedCube

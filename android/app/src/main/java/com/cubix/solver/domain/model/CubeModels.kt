@@ -108,6 +108,124 @@ enum class FaceType(val code: Char, val defaultColor: CubeColor) {
             D -> "Grün oben, Blau unten. Letzte Seite vor der Prüfung!"
         }
     }
+
+    fun turnMotion(): TurnMotion = when (this) {
+        F -> TurnMotion.START
+        R, B, L -> TurnMotion.TURN_LEFT
+        U -> TurnMotion.RETURN_TILT_DOWN
+        D -> TurnMotion.FLIP_UP_180
+    }
+
+    fun turnMotionLabel(lang: AppLanguage): String = when (lang) {
+        AppLanguage.FR -> when (turnMotion()) {
+            TurnMotion.START -> "Départ · Face devant vous"
+            TurnMotion.TURN_LEFT -> "← Pivotez 90° à GAUCHE"
+            TurnMotion.RETURN_TILT_DOWN -> "← Retour Vert puis ↓ Inclinez vers vous"
+            TurnMotion.FLIP_UP_180 -> "↑ Basculez de 180° vers le HAUT"
+        }
+        AppLanguage.AR -> when (turnMotion()) {
+            TurnMotion.START -> "البداية · الوجه أمام الكاميرا"
+            TurnMotion.TURN_LEFT -> "← أدر المكعب 90° نحو اليسار"
+            TurnMotion.RETURN_TILT_DOWN -> "← عُد للأخضر ثم ↓ أمِل الأعلى نحوك"
+            TurnMotion.FLIP_UP_180 -> "↑ اقلب المكعب 180° للأعلى"
+        }
+        AppLanguage.ES -> when (turnMotion()) {
+            TurnMotion.START -> "Inicio · Cara frente a cámara"
+            TurnMotion.TURN_LEFT -> "← Gira 90° a la IZQUIERDA"
+            TurnMotion.RETURN_TILT_DOWN -> "← Vuelve al Verde y ↓ inclina hacia ti"
+            TurnMotion.FLIP_UP_180 -> "↑ Voltea 180° hacia ARRIBA"
+        }
+        AppLanguage.DE -> when (turnMotion()) {
+            TurnMotion.START -> "Start · Seite zur Kamera"
+            TurnMotion.TURN_LEFT -> "← Würfel 90° nach LINKS drehen"
+            TurnMotion.RETURN_TILT_DOWN -> "← Zurück zu Grün, dann ↓ zu dir kippen"
+            TurnMotion.FLIP_UP_180 -> "↑ Würfel 180° nach OBEN kippen"
+        }
+        AppLanguage.EN -> when (turnMotion()) {
+            TurnMotion.START -> "Start · Face toward camera"
+            TurnMotion.TURN_LEFT -> "← Turn cube 90° LEFT"
+            TurnMotion.RETURN_TILT_DOWN -> "← Back to Green, then ↓ Tilt toward you"
+            TurnMotion.FLIP_UP_180 -> "↑ Flip cube 180° UPWARD"
+        }
+    }
+}
+
+enum class TurnMotion {
+    START,
+    TURN_LEFT,
+    RETURN_TILT_DOWN,
+    FLIP_UP_180
+}
+
+enum class CornerShotMotion {
+    START,
+    TURN_LEFT,
+    FLIP_UP_180,
+    TURN_180
+}
+
+class CornerShotSpec(
+    val id: Int,
+    val topFace: FaceType,
+    val leftFace: FaceType,
+    val rightFace: FaceType,
+    val topMap: IntArray,
+    val leftMap: IntArray,
+    val rightMap: IntArray,
+    val motion: CornerShotMotion
+) {
+    fun title(lang: AppLanguage): String {
+        val t = topFace.defaultColor.label(lang)
+        val l = leftFace.defaultColor.label(lang)
+        val r = rightFace.defaultColor.label(lang)
+        return "$t · $l · $r"
+    }
+
+    fun motionLabel(lang: AppLanguage): String = when (lang) {
+        AppLanguage.FR -> when (motion) {
+            CornerShotMotion.START -> "Photo 1/5 · Coin avant droit"
+            CornerShotMotion.TURN_LEFT -> "← Pivotez 90° à GAUCHE"
+            CornerShotMotion.FLIP_UP_180 -> "↕ Retournez le cube (Jaune en haut)"
+            CornerShotMotion.TURN_180 -> "↻ Pivotez de 180° (Jaune en haut)"
+        }
+        AppLanguage.AR -> when (motion) {
+            CornerShotMotion.START -> "صورة 1/5 · الزاوية الأمامية اليمنى"
+            CornerShotMotion.TURN_LEFT -> "← أدر المكعب 90° يساراً"
+            CornerShotMotion.FLIP_UP_180 -> "↕ اقلب المكعب (الأصفر للأعلى)"
+            CornerShotMotion.TURN_180 -> "↻ أدر المكعب 180° (الأصفر للأعلى)"
+        }
+        AppLanguage.ES -> when (motion) {
+            CornerShotMotion.START -> "Foto 1/5 · Esquina frontal derecha"
+            CornerShotMotion.TURN_LEFT -> "← Gira 90° a la IZQUIERDA"
+            CornerShotMotion.FLIP_UP_180 -> "↕ Voltea el cubo (Amarillo arriba)"
+            CornerShotMotion.TURN_180 -> "↻ Gira 180° (Amarillo arriba)"
+        }
+        AppLanguage.DE -> when (motion) {
+            CornerShotMotion.START -> "Foto 1/5 · Vordere rechte Ecke"
+            CornerShotMotion.TURN_LEFT -> "← Würfel 90° nach LINKS drehen"
+            CornerShotMotion.FLIP_UP_180 -> "↕ Würfel umdrehen (Gelb oben)"
+            CornerShotMotion.TURN_180 -> "↻ Würfel 180° drehen (Gelb oben)"
+        }
+        AppLanguage.EN -> when (motion) {
+            CornerShotMotion.START -> "Photo 1/5 · Front-right corner"
+            CornerShotMotion.TURN_LEFT -> "← Turn cube 90° LEFT"
+            CornerShotMotion.FLIP_UP_180 -> "↕ Flip cube upside down (Yellow on top)"
+            CornerShotMotion.TURN_180 -> "↻ Turn cube 180° (Yellow on top)"
+        }
+    }
+
+    fun hint(lang: AppLanguage): String {
+        val t = topFace.defaultColor.label(lang)
+        val l = leftFace.defaultColor.label(lang)
+        val r = rightFace.defaultColor.label(lang)
+        return when (lang) {
+            AppLanguage.FR -> "Placez le coin [$t en haut · $l à gauche · $r à droite] dans le gabarit 3 faces."
+            AppLanguage.AR -> "ضع الزاوية [$t بالأعلى · $l يساراً · $r يميناً] داخل الإطار ثلاثي الأوجه."
+            AppLanguage.ES -> "Alinea la esquina [$t arriba · $l izquierda · $r derecha] dentro de la guía 3 caras."
+            AppLanguage.DE -> "Richte die Ecke [$t oben · $l links · $r rechts] im 3-Seiten-Rahmen aus."
+            AppLanguage.EN -> "Align the corner [$t top · $l left · $r right] inside the 3-face wireframe."
+        }
+    }
 }
 
 enum class CubeColor(val faceCode: Char, val composeColor: Color) {

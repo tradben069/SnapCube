@@ -32,4 +32,6 @@
     <string name="err_edge_flip">حافة مقلوبة (تكافؤ فردي).</string>
     <string name="err_perm_parity">قطعتان متبادلتان. تحقق من الألوان أو أدر وجهاً 90°.</string>
     <string name="rotate_tip">نصيحة: اضغط 90° فوق أي وجه إذا تم مسحه مدوّراً.</string>
+    <string name="help_button">مساعدة: كيف أصحّح الخطأ؟</string>
+    <string name="help_close">إغلاق</string>
 </resources>
