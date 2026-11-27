@@ -1,13 +1,19 @@
 <resources>
     <string name="app_name">Cubix Solver</string>
+    <string name="login_title">Bienvenue sur Cubix Solver</string>
+    <string name="login_subtitle">Connectez-vous pour enregistrer vos préférences ou continuez en mode invité.</string>
+    <string name="login_name_label">Votre nom ou e-mail</string>
+    <string name="login_cta">Se connecter</string>
+    <string name="login_guest">Continuer en invité</string>
+    <string name="sign_out">Déconnexion</string>
     <string name="tab_scanner">Scanner</string>
-    <string name="tab_validation">Valider</string>
+    <string name="tab_validation">Ajuster</string>
     <string name="tab_player">Solution 3D</string>
     <string name="demo_mode_cta">Mode Démo (Mélange aléatoire)</string>
-    <string name="mode_camera">Caméra</string>
-    <string name="mode_gallery">Galerie</string>
+    <string name="mode_camera">Activer la caméra</string>
     <string name="capture_face">Capturer la face</string>
-    <string name="import_gallery">Importer une photo</string>
+    <string name="import_gallery">Galerie</string>
+    <string name="recalibrate_centers">Recalibrer 6 centres</string>
     <string name="solve_button">Résoudre le cube</string>
     <string name="remaining_moves_format">Mouvements restants : %1$d / %2$d</string>
     <string name="cube_solved">Cube résolu !</string>
@@ -17,6 +23,13 @@
     <string name="previous_move">Précédent</string>
     <string name="next_move">Suivant</string>
     <string name="restart">Recommencer</string>
-    <string name="valid_cube">Cube mathématiquement valide</string>
-    <string name="invalid_cube">Corriger la parité ou les couleurs</string>
+    <string name="valid_cube">Cube valide et prêt à résoudre</string>
+    <string name="invalid_cube">Erreurs précises détectées :</string>
+    <string name="err_duplicate_center">Deux faces ont le même centre.</string>
+    <string name="err_invalid_corner">Coin impossible ou en double (surligné en rouge).</string>
+    <string name="err_corner_twist">Un coin est mal orienté. Vérifiez si une face est tournée de 90°.</string>
+    <string name="err_invalid_edge">Arête impossible ou en double (surlignée en rouge).</string>
+    <string name="err_edge_flip">Une arête est inversée (parité impaire).</string>
+    <string name="err_perm_parity">Deux pièces sont échangées. Vérifiez les couleurs ou pivotez une face.</string>
+    <string name="rotate_tip">Astuce : touchez 90° sur une face si elle a été scannée tournée.</string>
 </resources>

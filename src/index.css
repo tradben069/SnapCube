@@ -4,12 +4,21 @@
 @theme {
   --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
   --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-arabic: "Noto Sans Arabic", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
 @layer base {
   html {
     font-family: var(--font-sans);
+  }
+
+  html[dir="rtl"],
+  html[dir="rtl"] h1,
+  html[dir="rtl"] h2,
+  html[dir="rtl"] h3,
+  html[dir="rtl"] .font-display {
+    font-family: var(--font-arabic);
   }
 
   h1, h2, h3, .font-display {
@@ -22,7 +31,6 @@
   }
 }
 
-/* Custom slim horizontal scrollbar for move timeline & code viewer */
 .timeline-scroll::-webkit-scrollbar {
   height: 6px;
   width: 6px;

@@ -12,7 +12,7 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import { APP_CONFIG, FaceCode } from '../config/appConfig';
-import { SolveResult } from '../engine/cubeSolver';
+import { getMoveDescription, SolveResult } from '../engine/cubeSolver';
 import { Language, TRANSLATIONS } from '../i18n/translations';
 import {
   ActiveSliceAnimation,
@@ -304,6 +304,7 @@ export const SolutionPlayerScreen: React.FC<SolutionPlayerScreenProps> = ({
                       }}
                     >
                       <span
+                        dir="ltr"
                         className={`font-mono text-lg font-bold leading-none ${
                           displayedMove &&
                           (displayedMove.face === 'U' || displayedMove.face === 'D')
@@ -334,9 +335,7 @@ export const SolutionPlayerScreen: React.FC<SolutionPlayerScreenProps> = ({
                         {remainingMoves === 0
                           ? t.player.completed
                           : displayedMove
-                            ? lang === 'fr'
-                              ? displayedMove.descriptionFr
-                              : displayedMove.descriptionEn
+                            ? getMoveDescription(displayedMove, lang)
                             : t.player.readyToStart}
                       </p>
                     </div>
@@ -430,7 +429,7 @@ export const SolutionPlayerScreen: React.FC<SolutionPlayerScreenProps> = ({
                       </span>
                     )}
                   </div>
-                  <div className="flex items-center gap-1.5 overflow-x-auto pb-1.5 timeline-scroll">
+                  <div dir="ltr" className="flex items-center gap-1.5 overflow-x-auto pb-1.5 timeline-scroll">
                     <button
                       type="button"
                       onClick={() => handleJumpToStep(0)}

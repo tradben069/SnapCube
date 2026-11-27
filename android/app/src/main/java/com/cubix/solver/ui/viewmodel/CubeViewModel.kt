@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.cubix.solver.config.AppConfig
+import com.cubix.solver.domain.model.AppLanguage
 import com.cubix.solver.domain.model.AppScreen
 import com.cubix.solver.domain.model.CubeColor
 import com.cubix.solver.domain.model.CubeMove
@@ -13,6 +14,7 @@ import com.cubix.solver.domain.solver.CubeSolver
 import com.cubix.solver.domain.solver.CubeValidator
 import com.cubix.solver.domain.solver.SolutionPlan
 import com.cubix.solver.domain.vision.ColorDetector
+import com.cubix.solver.domain.vision.SampledCell
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -24,14 +26,19 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 data class CubeUiState(
-    val currentScreen: AppScreen = AppScreen.SCANNER,
+    val currentScreen: AppScreen = AppScreen.LOGIN,
+    val isAuthenticated: Boolean = false,
+    val isGuest: Boolean = false,
+    val accountName: String = "",
     val isDarkTheme: Boolean = true,
-    val isFrench: Boolean = true,
-    val activeScanFaceIndex: Int = 0,
+    val language: AppLanguage = AppLanguage.FR,
+    val activeGuidedIndex: Int = 0,
     val facelets: List<CubeColor> = List(AppConfig.TOTAL_FACELETS) {
         AppConfig.STANDARD_CAPTURE_ORDER[it / 9].defaultColor
     },
     val capturedFaces: Set<FaceType> = emptySet(),
+    val rawSamplesByFace: Map<FaceType, List<SampledCell>> = emptyMap(),
+    val isCalibrated: Boolean = false,
     val validation: ValidationReport = CubeValidator().validate(
         List(AppConfig.TOTAL_FACELETS) { AppConfig.STANDARD_CAPTURE_ORDER[it / 9].defaultColor }
     ),
@@ -42,6 +49,7 @@ data class CubeUiState(
     val speedMultiplier: Float = AppConfig.Animation.DEFAULT_SPEED_MULTIPLIER,
     val activeAnimation: Pair<CubeMove, Boolean>? = null
 ) {
+    val activeScanFace: FaceType get() = AppConfig.GUIDED_CAPTURE_ORDER[activeGuidedIndex]
     val totalMoves: Int get() = solutionPlan?.moves?.size ?: 0
     val remainingMoves: Int get() = (totalMoves - currentStep).coerceAtLeast(0)
     val displayedFacelets: List<CubeColor>
@@ -62,6 +70,55 @@ class CubeViewModel(
     private var pendingStep: Int? = null
     private var autoPlayJob: Job? = null
 
+    fun restorePreferences(name: String, isGuest: Boolean, language: AppLanguage, isDark: Boolean) {
+        val loggedIn = name.isNotBlank()
+        _uiState.update {
+            it.copy(
+                accountName = name,
+                isAuthenticated = loggedIn,
+                isGuest = !loggedIn && isGuest,
+                language = language,
+                isDarkTheme = isDark,
+                currentScreen = if (loggedIn || isGuest) AppScreen.SCANNER else AppScreen.LOGIN
+            )
+        }
+    }
+
+    fun signInLocal(name: String) {
+        val clean = name.trim().ifEmpty { "Cubix" }
+        _uiState.update {
+            it.copy(
+                accountName = clean,
+                isAuthenticated = true,
+                isGuest = false,
+                currentScreen = AppScreen.SCANNER
+            )
+        }
+    }
+
+    fun continueAsGuest() {
+        _uiState.update {
+            it.copy(
+                accountName = "",
+                isAuthenticated = false,
+                isGuest = true,
+                currentScreen = AppScreen.SCANNER
+            )
+        }
+    }
+
+    fun signOut() {
+        stopPlayback()
+        _uiState.update {
+            it.copy(
+                accountName = "",
+                isAuthenticated = false,
+                isGuest = false,
+                currentScreen = AppScreen.LOGIN
+            )
+        }
+    }
+
     fun navigateTo(screen: AppScreen) {
         stopPlayback()
         _uiState.update { it.copy(currentScreen = screen) }
@@ -69,33 +126,74 @@ class CubeViewModel(
 
     fun toggleTheme() = _uiState.update { it.copy(isDarkTheme = !it.isDarkTheme) }
 
-    fun toggleLanguage() = _uiState.update { it.copy(isFrench = !it.isFrench) }
+    fun selectLanguage(lang: AppLanguage) = _uiState.update { it.copy(language = lang) }
 
-    fun selectScanFace(index: Int) = _uiState.update {
-        it.copy(activeScanFaceIndex = index.coerceIn(0, AppConfig.FACE_COUNT - 1))
+    fun selectGuidedFace(index: Int) = _uiState.update {
+        it.copy(activeGuidedIndex = index.coerceIn(0, AppConfig.FACE_COUNT - 1))
     }
 
     fun processCapturedBitmap(bitmap: Bitmap) {
         viewModelScope.launch {
+            val current = _uiState.value
+            val targetFace = current.activeScanFace
+            val storageFaceIdx = AppConfig.STANDARD_CAPTURE_ORDER.indexOf(targetFace)
+
+            val calibratedCenters = mutableMapOf<CubeColor, AppConfig.LabReference>()
+            current.rawSamplesByFace.forEach { (face, samples) ->
+                if (samples.size == AppConfig.FACELETS_PER_FACE) {
+                    calibratedCenters[face.defaultColor] = samples[AppConfig.CENTER_CELL_INDEX].lab
+                }
+            }
+
             val result = withContext(Dispatchers.Default) {
-                colorDetector.detectFaceColors(bitmap)
+                colorDetector.detectFaceColors(bitmap, calibratedCenters)
             }
-            val faceIdx = _uiState.value.activeScanFaceIndex
-            val faceType = AppConfig.STANDARD_CAPTURE_ORDER[faceIdx]
-            val updated = _uiState.value.facelets.toMutableList()
+
+            val updatedRaw = current.rawSamplesByFace + (targetFace to result.samples)
+            val updatedList = current.facelets.toMutableList()
             result.colors.forEachIndexed { cellIdx, color ->
-                updated[faceIdx * 9 + cellIdx] =
-                    if (cellIdx == AppConfig.CENTER_CELL_INDEX) faceType.defaultColor else color
+                updatedList[storageFaceIdx * 9 + cellIdx] =
+                    if (cellIdx == AppConfig.CENTER_CELL_INDEX) targetFace.defaultColor else color
             }
+
+            val hasAll6 = updatedRaw.size == AppConfig.FACE_COUNT
+            val finalFacelets = if (hasAll6) {
+                colorDetector.reclassifyFromCenters(updatedRaw, updatedList)
+            } else {
+                updatedList
+            }
+
             _uiState.update { state ->
-                val nextCaptured = state.capturedFaces + faceType
+                val nextCaptured = state.capturedFaces + targetFace
+                val nextIdx = (state.activeGuidedIndex + 1).coerceAtMost(AppConfig.FACE_COUNT - 1)
                 state.copy(
-                    facelets = updated,
+                    facelets = finalFacelets,
                     capturedFaces = nextCaptured,
-                    validation = validator.validate(updated),
-                    activeScanFaceIndex = (faceIdx + 1).coerceAtMost(AppConfig.FACE_COUNT - 1)
+                    rawSamplesByFace = updatedRaw,
+                    isCalibrated = hasAll6 || state.isCalibrated,
+                    validation = validator.validate(finalFacelets),
+                    activeGuidedIndex = nextIdx
                 )
             }
+        }
+    }
+
+    fun recalibrateFromCenters() {
+        _uiState.update { state ->
+            if (state.rawSamplesByFace.isEmpty()) return@update state
+            val recalibrated = colorDetector.reclassifyFromCenters(state.rawSamplesByFace, state.facelets)
+            state.copy(
+                facelets = recalibrated,
+                isCalibrated = true,
+                validation = validator.validate(recalibrated)
+            )
+        }
+    }
+
+    fun rotateFace90(faceIdx: Int) {
+        _uiState.update { state ->
+            val rotated = validator.rotateFaceCW(state.facelets, faceIdx)
+            state.copy(facelets = rotated, validation = validator.validate(rotated))
         }
     }
 
@@ -107,7 +205,6 @@ class CubeViewModel(
         }
     }
 
-    /** Instant Demo Mode: generates a valid 20-move scramble & launches 3D player. */
     fun launchDemoMode() {
         stopPlayback()
         viewModelScope.launch {
@@ -118,6 +215,8 @@ class CubeViewModel(
                     isSolving = false,
                     facelets = plan.initialState,
                     capturedFaces = AppConfig.STANDARD_CAPTURE_ORDER.toSet(),
+                    rawSamplesByFace = emptyMap(),
+                    isCalibrated = false,
                     validation = validator.validate(plan.initialState),
                     solutionPlan = plan,
                     currentStep = 0,

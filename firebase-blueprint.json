@@ -1,0 +1,84 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user preferences and cube solving summary.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "language": {
+          "type": "string",
+          "enum": ["fr", "en", "ar", "es", "de"]
+        },
+        "theme": {
+          "type": "string",
+          "enum": ["light", "dark"]
+        },
+        "solvesCount": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "language", "theme", "solvesCount", "createdAt", "updatedAt"]
+    },
+    "CubeSolveRecord": {
+      "title": "CubeSolveRecord",
+      "description": "Saved Rubik's Cube scramble and optimal solution owned by a user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "initialState": {
+          "type": "string",
+          "minLength": 54,
+          "maxLength": 54,
+          "pattern": "^[URFDLB]{54}$"
+        },
+        "movesNotation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "moveCount": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "initialState", "movesNotation", "moveCount", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private owner-only user profile storing language (including Arabic RTL), theme, and solve count."
+    },
+    "/users/{userId}/solves/{solveId}": {
+      "schema": { "$ref": "#/entities/CubeSolveRecord" },
+      "description": "Private owner-only subcollection of solved Rubik's Cube records."
+    }
+  }
+}

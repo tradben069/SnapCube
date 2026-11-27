@@ -44,44 +44,91 @@ export function isSolverReady(): boolean {
   return solverInitialized;
 }
 
-const FACE_NAMES: Record<FaceCode, { fr: string; en: string }> = {
-  U: { fr: 'Haut (U)', en: 'Up (U)' },
-  R: { fr: 'Droite (R)', en: 'Right (R)' },
-  F: { fr: 'Avant (F)', en: 'Front (F)' },
-  D: { fr: 'Bas (D)', en: 'Down (D)' },
-  L: { fr: 'Gauche (L)', en: 'Left (L)' },
-  B: { fr: 'Arrière (B)', en: 'Back (B)' },
+const FACE_NAMES: Record<FaceCode, Record<'fr' | 'en' | 'ar' | 'es' | 'de', string>> = {
+  U: { fr: 'Blanche (Haut)', en: 'White (Top)', ar: 'الوجه الأبيض (العلوي)', es: 'Blanca (Superior)', de: 'Weiße Seite (Oben)' },
+  R: { fr: 'Rouge (Droite)', en: 'Red (Right)', ar: 'الوجه الأحمر (الأيمن)', es: 'Roja (Derecha)', de: 'Rote Seite (Rechts)' },
+  F: { fr: 'Verte (Avant)', en: 'Green (Front)', ar: 'الوجه الأخضر (الأمامي)', es: 'Verde (Frontal)', de: 'Grüne Seite (Vorne)' },
+  D: { fr: 'Jaune (Bas)', en: 'Yellow (Bottom)', ar: 'الوجه الأصفر (السفلي)', es: 'Amarilla (Inferior)', de: 'Gelbe Seite (Unten)' },
+  L: { fr: 'Orange (Gauche)', en: 'Orange (Left)', ar: 'الوجه البرتقالي (الأيسر)', es: 'Naranja (Izquierda)', de: 'Orangene Seite (Links)' },
+  B: { fr: 'Bleue (Arrière)', en: 'Blue (Back)', ar: 'الوجه الأزرق (الخلفي)', es: 'Azul (Trasera)', de: 'Blaue Seite (Hinten)' },
 };
+
+export function getMoveDescription(
+  move: SolutionMove,
+  lang: 'fr' | 'en' | 'ar' | 'es' | 'de'
+): string {
+  const faceName = FACE_NAMES[move.face][lang];
+  if (lang === 'fr') {
+    const dir =
+      move.direction === 'CW'
+        ? 'de 90° sens horaire'
+        : move.direction === 'CCW'
+          ? 'de 90° sens antihoraire'
+          : 'd’un demi-tour (180°)';
+    return `Tourner la face ${faceName} ${dir}`;
+  }
+  if (lang === 'ar') {
+    const dir =
+      move.direction === 'CW'
+        ? '90° باتجاه عقارب الساعة'
+        : move.direction === 'CCW'
+          ? '90° عكس عقارب الساعة'
+          : '180° (نصف دورة)';
+    return `أدر ${faceName} ${dir}`;
+  }
+  if (lang === 'es') {
+    const dir =
+      move.direction === 'CW'
+        ? '90° en sentido horario'
+        : move.direction === 'CCW'
+          ? '90° en sentido antihorario'
+          : '180° (media vuelta)';
+    return `Girar la cara ${faceName} ${dir}`;
+  }
+  if (lang === 'de') {
+    const dir =
+      move.direction === 'CW'
+        ? '90° im Uhrzeigersinn'
+        : move.direction === 'CCW'
+          ? '90° gegen den Uhrzeigersinn'
+          : 'um 180°';
+    return `${faceName} ${dir} drehen`;
+  }
+  const dir =
+    move.direction === 'CW'
+      ? '90° clockwise'
+      : move.direction === 'CCW'
+        ? '90° counter-clockwise'
+        : '180° half-turn';
+  return `Rotate ${faceName} face ${dir}`;
+}
 
 export function parseMoveNotation(notation: string, index: number): SolutionMove {
   const face = notation[0] as FaceCode;
   const modifier = notation.slice(1);
   let direction: MoveDirection = 'CW';
   let angleDeg = 90;
-  let dirFr = 'de 90° sens horaire';
-  let dirEn = '90° clockwise';
 
   if (modifier === "'") {
     direction = 'CCW';
     angleDeg = -90;
-    dirFr = 'de 90° sens antihoraire';
-    dirEn = '90° counter-clockwise';
   } else if (modifier === '2') {
     direction = 'DOUBLE';
     angleDeg = 180;
-    dirFr = 'd’un demi-tour (180°)';
-    dirEn = '180° half-turn';
   }
 
-  return {
+  const base: SolutionMove = {
     index,
     notation,
     face,
     direction,
     angleDeg,
-    descriptionFr: `Tourner la face ${FACE_NAMES[face].fr} ${dirFr}`,
-    descriptionEn: `Rotate ${FACE_NAMES[face].en} face ${dirEn}`,
+    descriptionFr: '',
+    descriptionEn: '',
   };
+  base.descriptionFr = getMoveDescription(base, 'fr');
+  base.descriptionEn = getMoveDescription(base, 'en');
+  return base;
 }
 
 /**

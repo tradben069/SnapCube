@@ -1,0 +1,35 @@
+<resources>
+    <string name="app_name">كيوبيكس سولفر</string>
+    <string name="login_title">مرحباً بك في كيوبيكس</string>
+    <string name="login_subtitle">سجّل الدخول لحفظ لغتك وتفضيلاتك أو تابع مباشرة كضيف.</string>
+    <string name="login_name_label">الاسم أو البريد الإلكتروني</string>
+    <string name="login_cta">تسجيل الدخول</string>
+    <string name="login_guest">المتابعة كضيف</string>
+    <string name="sign_out">تسجيل الخروج</string>
+    <string name="tab_scanner">الماسح</string>
+    <string name="tab_validation">تعديل</string>
+    <string name="tab_player">الحل 3D</string>
+    <string name="demo_mode_cta">وضع تجريبي (خلط عشوائي)</string>
+    <string name="mode_camera">تفعيل الكاميرا</string>
+    <string name="capture_face">التقاط الوجه</string>
+    <string name="import_gallery">المعرض</string>
+    <string name="recalibrate_centers">إعادة المعايرة بالمراكز</string>
+    <string name="solve_button">حساب الحل الأمثل</string>
+    <string name="remaining_moves_format">الحركات المتبقية: %1$d / %2$d</string>
+    <string name="cube_solved">تم حل المكعب!</string>
+    <string name="speed_label">السرعة: %1$.2fx</string>
+    <string name="play">تشغيل</string>
+    <string name="pause">إيقاف</string>
+    <string name="previous_move">السابق</string>
+    <string name="next_move">التالي</string>
+    <string name="restart">إعادة</string>
+    <string name="valid_cube">المكعب صحيح وجاهز للحل</string>
+    <string name="invalid_cube">الأخطاء الدقيقة المكتشفة:</string>
+    <string name="err_duplicate_center">يوجد وجهان بنفس لون المركز.</string>
+    <string name="err_invalid_corner">زاوية مستحيلة أو مكررة (محددة بالأحمر).</string>
+    <string name="err_corner_twist">زاوية ملتوية بشكل غير صحيح. تحقق من تدوير أحد الأوجه 90°.</string>
+    <string name="err_invalid_edge">حافة مستحيلة أو مكررة (محددة بالأحمر).</string>
+    <string name="err_edge_flip">حافة مقلوبة (تكافؤ فردي).</string>
+    <string name="err_perm_parity">قطعتان متبادلتان. تحقق من الألوان أو أدر وجهاً 90°.</string>
+    <string name="rotate_tip">نصيحة: اضغط 90° فوق أي وجه إذا تم مسحه مدوّراً.</string>
+</resources>

@@ -1,13 +1,19 @@
 <resources>
     <string name="app_name">Cubix Solver</string>
+    <string name="login_title">Welcome to Cubix Solver</string>
+    <string name="login_subtitle">Sign in to keep your language and preferences, or continue as a guest.</string>
+    <string name="login_name_label">Your name or email</string>
+    <string name="login_cta">Sign In</string>
+    <string name="login_guest">Continue as Guest</string>
+    <string name="sign_out">Sign Out</string>
     <string name="tab_scanner">Scanner</string>
-    <string name="tab_validation">Validate</string>
+    <string name="tab_validation">Adjust</string>
     <string name="tab_player">3D Solve</string>
     <string name="demo_mode_cta">Demo Mode (Random Scramble)</string>
-    <string name="mode_camera">Camera</string>
-    <string name="mode_gallery">Gallery</string>
+    <string name="mode_camera">Enable Camera</string>
     <string name="capture_face">Capture Face</string>
-    <string name="import_gallery">Import Photo</string>
+    <string name="import_gallery">Gallery</string>
+    <string name="recalibrate_centers">Recalibrate 6 Centers</string>
     <string name="solve_button">Compute Solution</string>
     <string name="remaining_moves_format">Remaining moves: %1$d / %2$d</string>
     <string name="cube_solved">Cube Solved!</string>
@@ -17,6 +23,13 @@
     <string name="previous_move">Previous</string>
     <string name="next_move">Next</string>
     <string name="restart">Restart</string>
-    <string name="valid_cube">Mathematically valid cube</string>
-    <string name="invalid_cube">Fix parity or sticker counts</string>
+    <string name="valid_cube">Cube valid and ready to solve</string>
+    <string name="invalid_cube">Exact errors detected:</string>
+    <string name="err_duplicate_center">Two faces share the same center sticker.</string>
+    <string name="err_invalid_corner">Impossible or duplicate corner (marked in red).</string>
+    <string name="err_corner_twist">A corner is twisted (sum mod 3 != 0). Check if a face is rotated 90°.</string>
+    <string name="err_invalid_edge">Impossible or duplicate edge (marked in red).</string>
+    <string name="err_edge_flip">An edge is flipped (odd parity). Check edge colors.</string>
+    <string name="err_perm_parity">Two pieces are swapped. Check colors or rotate a face 90°.</string>
+    <string name="rotate_tip">Tip: tap 90° on a face if it was scanned sideways.</string>
 </resources>

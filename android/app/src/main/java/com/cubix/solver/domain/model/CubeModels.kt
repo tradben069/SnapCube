@@ -2,13 +2,112 @@ package com.cubix.solver.domain.model
 
 import androidx.compose.ui.graphics.Color
 
+enum class AppLanguage(val tag: String, val nativeName: String, val isRtl: Boolean) {
+    FR("fr", "Français", false),
+    EN("en", "English", false),
+    AR("ar", "العربية", true),
+    ES("es", "Español", false),
+    DE("de", "Deutsch", false);
+
+    companion object {
+        fun fromTag(tag: String?): AppLanguage =
+            entries.firstOrNull { it.tag == tag } ?: FR
+    }
+}
+
 enum class FaceType(val code: Char, val defaultColor: CubeColor) {
     U('U', CubeColor.WHITE),
     R('R', CubeColor.RED),
     F('F', CubeColor.GREEN),
     D('D', CubeColor.YELLOW),
     L('L', CubeColor.ORANGE),
-    B('B', CubeColor.BLUE)
+    B('B', CubeColor.BLUE);
+
+    fun title(lang: AppLanguage): String = when (lang) {
+        AppLanguage.FR -> when (this) {
+            F -> "Face Verte (Avant)"
+            R -> "Face Rouge (Droite)"
+            B -> "Face Bleue (Arrière)"
+            L -> "Face Orange (Gauche)"
+            U -> "Face Blanche (Haut)"
+            D -> "Face Jaune (Bas)"
+        }
+        AppLanguage.EN -> when (this) {
+            F -> "Green Face (Front)"
+            R -> "Red Face (Right)"
+            B -> "Blue Face (Back)"
+            L -> "Orange Face (Left)"
+            U -> "White Face (Top)"
+            D -> "Yellow Face (Bottom)"
+        }
+        AppLanguage.AR -> when (this) {
+            F -> "الوجه الأخضر (الأمامي)"
+            R -> "الوجه الأحمر (الأيمن)"
+            B -> "الوجه الأزرق (الخلفي)"
+            L -> "الوجه البرتقالي (الأيسر)"
+            U -> "الوجه الأبيض (العلوي)"
+            D -> "الوجه الأصفر (السفلي)"
+        }
+        AppLanguage.ES -> when (this) {
+            F -> "Cara Verde (Frontal)"
+            R -> "Cara Roja (Derecha)"
+            B -> "Cara Azul (Trasera)"
+            L -> "Cara Naranja (Izquierda)"
+            U -> "Cara Blanca (Superior)"
+            D -> "Cara Amarilla (Inferior)"
+        }
+        AppLanguage.DE -> when (this) {
+            F -> "Grüne Seite (Vorne)"
+            R -> "Rote Seite (Rechts)"
+            B -> "Blaue Seite (Hinten)"
+            L -> "Orangene Seite (Links)"
+            U -> "Weiße Seite (Oben)"
+            D -> "Gelbe Seite (Unten)"
+        }
+    }
+
+    fun coachHint(lang: AppLanguage): String = when (lang) {
+        AppLanguage.FR -> when (this) {
+            F -> "Vert face caméra, Blanc en haut. Puis pivotez 90° à gauche pour le Rouge."
+            R -> "Gardez le Blanc en haut. Puis pivotez 90° à gauche pour le Bleu."
+            B -> "Gardez le Blanc en haut. Puis pivotez 90° à gauche pour l'Orange."
+            L -> "Gardez le Blanc en haut. Revenez au Vert puis inclinez vers vous pour le Blanc."
+            U -> "Bleu en haut, Vert en bas. Puis basculez de 180° pour la face Jaune."
+            D -> "Vert en haut, Bleu en bas. Dernière face avant ajustement et validation !"
+        }
+        AppLanguage.EN -> when (this) {
+            F -> "Green facing camera, White on top. Next turn 90° left for Red."
+            R -> "Keep White on top. Next turn 90° left for Blue."
+            B -> "Keep White on top. Next turn 90° left for Orange."
+            L -> "Keep White on top. Return to Green and tilt toward you for White."
+            U -> "Blue on top, Green on bottom. Next flip 180° for Yellow."
+            D -> "Green on top, Blue on bottom. Final face before validation!"
+        }
+        AppLanguage.AR -> when (this) {
+            F -> "الأخضر أمام الكاميرا والأبيض في الأعلى. بعدها أدر 90° يساراً للأحمر."
+            R -> "أبقِ الأبيض في الأعلى. بعدها أدر 90° يساراً للأزرق."
+            B -> "أبقِ الأبيض في الأعلى. بعدها أدر 90° يساراً للبرتقالي."
+            L -> "أبقِ الأبيض في الأعلى. عُد للأخضر وأمِل المكعب نحوك للأبيض."
+            U -> "الأزرق بالأعلى والأخضر بالأسفل. بعدها اقلب 180° للأصفر."
+            D -> "الأخضر بالأعلى والأزرق بالأسفل. الوجه الأخير قبل التحقق!"
+        }
+        AppLanguage.ES -> when (this) {
+            F -> "Verde frente a la cámara, Blanco arriba. Luego gira 90° a la izquierda para Rojo."
+            R -> "Mantén Blanco arriba. Luego gira 90° a la izquierda para Azul."
+            B -> "Mantén Blanco arriba. Luego gira 90° a la izquierda para Naranja."
+            L -> "Mantén Blanco arriba. Vuelve al Verde e inclina hacia ti para Blanco."
+            U -> "Azul arriba, Verde abajo. Luego gira 180° para Amarillo."
+            D -> "Verde arriba, Azul abajo. ¡Última cara antes de validar!"
+        }
+        AppLanguage.DE -> when (this) {
+            F -> "Grün zur Kamera, Weiß oben. Danach 90° nach links für Rot drehen."
+            R -> "Weiß bleibt oben. Danach 90° nach links für Blau drehen."
+            B -> "Weiß bleibt oben. Danach 90° nach links für Orange drehen."
+            L -> "Weiß bleibt oben. Zurück zu Grün und zu dir kippen für Weiß."
+            U -> "Blau oben, Grün unten. Danach um 180° für Gelb kippen."
+            D -> "Grün oben, Blau unten. Letzte Seite vor der Prüfung!"
+        }
+    }
 }
 
 enum class CubeColor(val faceCode: Char, val composeColor: Color) {
@@ -18,6 +117,29 @@ enum class CubeColor(val faceCode: Char, val composeColor: Color) {
     YELLOW('D', Color(0xFFFACC15)),
     ORANGE('L', Color(0xFFF97316)),
     BLUE('B', Color(0xFF2563EB));
+
+    fun label(lang: AppLanguage): String = when (lang) {
+        AppLanguage.FR -> when (this) {
+            WHITE -> "Blanc"; RED -> "Rouge"; GREEN -> "Vert"
+            YELLOW -> "Jaune"; ORANGE -> "Orange"; BLUE -> "Bleu"
+        }
+        AppLanguage.EN -> when (this) {
+            WHITE -> "White"; RED -> "Red"; GREEN -> "Green"
+            YELLOW -> "Yellow"; ORANGE -> "Orange"; BLUE -> "Blue"
+        }
+        AppLanguage.AR -> when (this) {
+            WHITE -> "أبيض"; RED -> "أحمر"; GREEN -> "أخضر"
+            YELLOW -> "أصفر"; ORANGE -> "برتقالي"; BLUE -> "أزرق"
+        }
+        AppLanguage.ES -> when (this) {
+            WHITE -> "Blanco"; RED -> "Rojo"; GREEN -> "Verde"
+            YELLOW -> "Amarillo"; ORANGE -> "Naranja"; BLUE -> "Azul"
+        }
+        AppLanguage.DE -> when (this) {
+            WHITE -> "Weiß"; RED -> "Rot"; GREEN -> "Grün"
+            YELLOW -> "Gelb"; ORANGE -> "Orange"; BLUE -> "Blau"
+        }
+    }
 
     companion object {
         fun fromChar(c: Char): CubeColor = entries.firstOrNull { it.faceCode == c } ?: WHITE
@@ -42,43 +164,68 @@ data class CubeMove(
         TurnDirection.DOUBLE -> this
     }
 
-    fun description(isFrench: Boolean): String {
-        val faceName = if (isFrench) {
-            when (face) {
-                FaceType.U -> "Haut (U)"
-                FaceType.R -> "Droite (R)"
-                FaceType.F -> "Avant (F)"
-                FaceType.D -> "Bas (D)"
-                FaceType.L -> "Gauche (L)"
-                FaceType.B -> "Arrière (B)"
+    fun description(lang: AppLanguage): String {
+        val faceName = face.title(lang)
+        return when (lang) {
+            AppLanguage.FR -> {
+                val dir = when (direction) {
+                    TurnDirection.CW -> "de 90° sens horaire"
+                    TurnDirection.CCW -> "de 90° sens antihoraire"
+                    TurnDirection.DOUBLE -> "de 180° (demi-tour)"
+                }
+                "Tourner $faceName $dir"
             }
-        } else {
-            when (face) {
-                FaceType.U -> "Up (U)"
-                FaceType.R -> "Right (R)"
-                FaceType.F -> "Front (F)"
-                FaceType.D -> "Down (D)"
-                FaceType.L -> "Left (L)"
-                FaceType.B -> "Back (B)"
+            AppLanguage.AR -> {
+                val dir = when (direction) {
+                    TurnDirection.CW -> "90° باتجاه عقارب الساعة"
+                    TurnDirection.CCW -> "90° عكس عقارب الساعة"
+                    TurnDirection.DOUBLE -> "180° (نصف دورة)"
+                }
+                "أدر $faceName $dir"
+            }
+            AppLanguage.ES -> {
+                val dir = when (direction) {
+                    TurnDirection.CW -> "90° sentido horario"
+                    TurnDirection.CCW -> "90° sentido antihorario"
+                    TurnDirection.DOUBLE -> "180° (media vuelta)"
+                }
+                "Girar $faceName $dir"
+            }
+            AppLanguage.DE -> {
+                val dir = when (direction) {
+                    TurnDirection.CW -> "90° im Uhrzeigersinn"
+                    TurnDirection.CCW -> "90° gegen den Uhrzeigersinn"
+                    TurnDirection.DOUBLE -> "um 180°"
+                }
+                "$faceName $dir drehen"
+            }
+            AppLanguage.EN -> {
+                val dir = when (direction) {
+                    TurnDirection.CW -> "90° clockwise"
+                    TurnDirection.CCW -> "90° counter-clockwise"
+                    TurnDirection.DOUBLE -> "180° half-turn"
+                }
+                "Rotate $faceName $dir"
             }
         }
-        val turnDesc = if (isFrench) {
-            when (direction) {
-                TurnDirection.CW -> "de 90° sens horaire"
-                TurnDirection.CCW -> "de 90° sens antihoraire"
-                TurnDirection.DOUBLE -> "de 180° (demi-tour)"
-            }
-        } else {
-            when (direction) {
-                TurnDirection.CW -> "90° clockwise"
-                TurnDirection.CCW -> "90° counter-clockwise"
-                TurnDirection.DOUBLE -> "180° half-turn"
-            }
-        }
-        return if (isFrench) "Tourner la face $faceName $turnDesc"
-        else "Rotate $faceName face $turnDesc"
     }
 }
+
+enum class ValidationIssueKind {
+    COLOR_COUNTS,
+    DUPLICATE_CENTERS,
+    INVALID_CORNER,
+    CORNER_TWIST,
+    INVALID_EDGE,
+    EDGE_FLIP,
+    PERMUTATION_PARITY
+}
+
+data class ValidationIssue(
+    val kind: ValidationIssueKind,
+    val indices: List<Int> = emptyList(),
+    val colors: List<CubeColor> = emptyList()
+)
 
 data class ValidationReport(
     val isValid: Boolean,
@@ -89,10 +236,14 @@ data class ValidationReport(
     val edgeOrientationValid: Boolean,
     val permutationParityValid: Boolean,
     val colorCounts: Map<CubeColor, Int>,
+    val colorDeltas: Map<CubeColor, Int> = emptyMap(),
+    val faultyIndices: Set<Int> = emptySet(),
+    val issues: List<ValidationIssue> = emptyList(),
     val canonicalStateString: String?
 )
 
 enum class AppScreen {
+    LOGIN,
     SCANNER,
     VALIDATION,
     PLAYER

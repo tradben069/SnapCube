@@ -8,12 +8,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.cubix.solver.R
 import com.cubix.solver.config.AppConfig
@@ -38,7 +41,6 @@ fun SolutionPlayerScreen(
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // 3D Interactive OpenGL ES Cube Viewport
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -55,7 +57,6 @@ fun SolutionPlayerScreen(
             )
         }
 
-        // Large Remaining Moves Counter + Active Directional Turn Indicator
         Surface(
             tonalElevation = 2.dp,
             shape = RoundedCornerShape(16.dp),
@@ -79,7 +80,7 @@ fun SolutionPlayerScreen(
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        text = state.nextMove?.description(state.isFrench)
+                        text = state.nextMove?.description(state.language)
                             ?: stringResource(R.string.cube_solved),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -87,26 +88,27 @@ fun SolutionPlayerScreen(
                 }
 
                 state.nextMove?.let { move ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = if (move.direction == TurnDirection.CCW)
-                                Icons.Default.RotateLeft else Icons.Default.RotateRight,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            text = move.notation,
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold
-                        )
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = if (move.direction == TurnDirection.CCW)
+                                    Icons.Default.RotateLeft else Icons.Default.RotateRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = move.notation,
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
             }
         }
 
-        // Transport Controls: Restart, Prev, Play/Pause, Next
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -142,7 +144,6 @@ fun SolutionPlayerScreen(
             }
         }
 
-        // Real-Time Variable Speed Slider (0.25x to 3.0x)
         Column {
             Text(
                 text = stringResource(R.string.speed_label, state.speedMultiplier),
@@ -157,27 +158,28 @@ fun SolutionPlayerScreen(
             )
         }
 
-        // Horizontal Interactive Move Timeline (LazyRow)
         val moves = state.solutionPlan?.moves.orEmpty()
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            itemsIndexed(moves) { idx, move ->
-                val step = idx + 1
-                val isNext = idx == state.currentStep
-                val isDone = step <= state.currentStep
-                FilterChip(
-                    selected = isNext,
-                    onClick = { onJumpToStep(step) },
-                    label = {
-                        Text(
-                            text = "$step. ${move.notation}",
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = if (isNext || isDone) FontWeight.Bold else FontWeight.Normal
-                        )
-                    }
-                )
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                itemsIndexed(moves) { idx, move ->
+                    val step = idx + 1
+                    val isNext = idx == state.currentStep
+                    val isDone = step <= state.currentStep
+                    FilterChip(
+                        selected = isNext,
+                        onClick = { onJumpToStep(step) },
+                        label = {
+                            Text(
+                                text = "$step. ${move.notation}",
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = if (isNext || isDone) FontWeight.Bold else FontWeight.Normal
+                            )
+                        }
+                    )
+                }
             }
         }
     }

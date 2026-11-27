@@ -67,8 +67,8 @@ android {
         applicationId = "com.cubix.solver"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -209,8 +209,8 @@ jobs:
     path: 'app/src/main/AndroidManifest.xml',
     category: 'config',
     language: 'xml',
-    summaryFr: 'Permissions Caméra, Stockage/Galerie et déclaration OpenGL ES 2.0',
-    summaryEn: 'Camera & Gallery storage permissions plus OpenGL ES 2.0 feature declaration',
+    summaryFr: 'Permissions Caméra, Stockage/Galerie, support RTL natif et déclaration OpenGL ES 2.0',
+    summaryEn: 'Camera & Gallery permissions, native RTL support, and OpenGL ES 2.0 feature declaration',
     content: `<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
@@ -251,15 +251,15 @@ jobs:
     path: 'app/src/main/java/com/cubix/solver/config/AppConfig.kt',
     category: 'config',
     language: 'kotlin',
-    summaryFr: 'Configuration centralisée : seuils CIELAB/HSV, vitesses 3D, grille 3x3 et délais',
-    summaryEn: 'Centralized configuration: CIELAB/HSV thresholds, 3D speeds, grid dimensions, delays',
+    summaryFr: 'Configuration centralisée : ordre de scan naturel, voisins colorés, seuils CIELAB/HSV et vitesses 3D',
+    summaryEn: 'Centralized configuration: guided scan order, colored neighbors, CIELAB/HSV thresholds & 3D speeds',
     content: `package com.cubix.solver.config
 
 import com.cubix.solver.domain.model.CubeColor
 import com.cubix.solver.domain.model.FaceType
 
 /**
- * Single source of truth for all thresholds, dimensions, timings, and reference colors.
+ * Single source of truth for all thresholds, dimensions, timings, neighbors, and reference colors.
  * Zero hardcoded magic values elsewhere in the codebase.
  */
 object AppConfig {
@@ -271,21 +271,45 @@ object AppConfig {
     const val TOTAL_FACELETS = 54
     const val CENTER_CELL_INDEX = 4
 
+    /** Canonical WCA / Kociemba storage order (54-char Singmaster layout) */
     val STANDARD_CAPTURE_ORDER: List<FaceType> = listOf(
         FaceType.U, FaceType.R, FaceType.F,
         FaceType.D, FaceType.L, FaceType.B
     )
 
+    /** Natural physical hand-rotation order: Front -> Right -> Back -> Left -> Top -> Bottom */
+    val GUIDED_CAPTURE_ORDER: List<FaceType> = listOf(
+        FaceType.F, FaceType.R, FaceType.B,
+        FaceType.L, FaceType.U, FaceType.D
+    )
+
+    data class FaceNeighbors(
+        val top: FaceType,
+        val bottom: FaceType,
+        val left: FaceType,
+        val right: FaceType
+    )
+
+    val FACE_NEIGHBORS: Map<FaceType, FaceNeighbors> = mapOf(
+        FaceType.F to FaceNeighbors(top = FaceType.U, bottom = FaceType.D, left = FaceType.L, right = FaceType.R),
+        FaceType.R to FaceNeighbors(top = FaceType.U, bottom = FaceType.D, left = FaceType.F, right = FaceType.B),
+        FaceType.B to FaceNeighbors(top = FaceType.U, bottom = FaceType.D, left = FaceType.R, right = FaceType.L),
+        FaceType.L to FaceNeighbors(top = FaceType.U, bottom = FaceType.D, left = FaceType.B, right = FaceType.F),
+        FaceType.U to FaceNeighbors(top = FaceType.B, bottom = FaceType.F, left = FaceType.L, right = FaceType.R),
+        FaceType.D to FaceNeighbors(top = FaceType.F, bottom = FaceType.B, left = FaceType.L, right = FaceType.R)
+    )
+
     // CameraX viewfinder & ROI color sampling parameters
     object Vision {
-        const val OVERLAY_GRID_FRACTION = 0.68f
+        const val OVERLAY_GRID_FRACTION = 0.66f
         const val CELL_ROI_FRACTION = 0.36f
         const val ROI_SAMPLE_STEPS = 5
         const val LIVE_ANALYSIS_THROTTLE_MS = 220L
-        const val WHITE_MAX_SATURATION = 0.22f
-        const val WHITE_MIN_VALUE = 0.58f
+        const val WHITE_MAX_SATURATION = 0.24f
+        const val WHITE_MIN_VALUE = 0.52f
         const val LUMINANCE_WEIGHT = 0.55f
-        const val MAX_DELTA_E_CONFIDENCE = 45.0f
+        const val CALIBRATED_LUMINANCE_WEIGHT = 0.72f
+        const val MAX_DELTA_E_CONFIDENCE = 46.0f
     }
 
     // 3D animation & playback parameters
@@ -344,11 +368,24 @@ object AppConfig {
     path: 'app/src/main/java/com/cubix/solver/domain/model/CubeModels.kt',
     category: 'domain',
     language: 'kotlin',
-    summaryFr: 'Modèles de domaine immuables : couleurs, faces, mouvements Singmaster, état UI',
-    summaryEn: 'Immutable domain models: colors, faces, Singmaster moves, validation & UI state',
+    summaryFr: 'Modèles de domaine 5 langues (FR/EN/AR RTL/ES/DE), diagnostic précis d’erreurs et guidage visuel',
+    summaryEn: 'Domain models for 5 languages (FR/EN/AR RTL/ES/DE), pinpoint error diagnostics & visual coaching',
     content: `package com.cubix.solver.domain.model
 
 import androidx.compose.ui.graphics.Color
+
+enum class AppLanguage(val tag: String, val nativeName: String, val isRtl: Boolean) {
+    FR("fr", "Français", false),
+    EN("en", "English", false),
+    AR("ar", "العربية", true),
+    ES("es", "Español", false),
+    DE("de", "Deutsch", false);
+
+    companion object {
+        fun fromTag(tag: String?): AppLanguage =
+            entries.firstOrNull { it.tag == tag } ?: FR
+    }
+}
 
 enum class FaceType(val code: Char, val defaultColor: CubeColor) {
     U('U', CubeColor.WHITE),
@@ -356,7 +393,93 @@ enum class FaceType(val code: Char, val defaultColor: CubeColor) {
     F('F', CubeColor.GREEN),
     D('D', CubeColor.YELLOW),
     L('L', CubeColor.ORANGE),
-    B('B', CubeColor.BLUE)
+    B('B', CubeColor.BLUE);
+
+    fun title(lang: AppLanguage): String = when (lang) {
+        AppLanguage.FR -> when (this) {
+            F -> "Face Verte (Avant)"
+            R -> "Face Rouge (Droite)"
+            B -> "Face Bleue (Arrière)"
+            L -> "Face Orange (Gauche)"
+            U -> "Face Blanche (Haut)"
+            D -> "Face Jaune (Bas)"
+        }
+        AppLanguage.EN -> when (this) {
+            F -> "Green Face (Front)"
+            R -> "Red Face (Right)"
+            B -> "Blue Face (Back)"
+            L -> "Orange Face (Left)"
+            U -> "White Face (Top)"
+            D -> "Yellow Face (Bottom)"
+        }
+        AppLanguage.AR -> when (this) {
+            F -> "الوجه الأخضر (الأمامي)"
+            R -> "الوجه الأحمر (الأيمن)"
+            B -> "الوجه الأزرق (الخلفي)"
+            L -> "الوجه البرتقالي (الأيسر)"
+            U -> "الوجه الأبيض (العلوي)"
+            D -> "الوجه الأصفر (السفلي)"
+        }
+        AppLanguage.ES -> when (this) {
+            F -> "Cara Verde (Frontal)"
+            R -> "Cara Roja (Derecha)"
+            B -> "Cara Azul (Trasera)"
+            L -> "Cara Naranja (Izquierda)"
+            U -> "Cara Blanca (Superior)"
+            D -> "Cara Amarilla (Inferior)"
+        }
+        AppLanguage.DE -> when (this) {
+            F -> "Grüne Seite (Vorne)"
+            R -> "Rote Seite (Rechts)"
+            B -> "Blaue Seite (Hinten)"
+            L -> "Orangene Seite (Links)"
+            U -> "Weiße Seite (Oben)"
+            D -> "Gelbe Seite (Unten)"
+        }
+    }
+
+    fun coachHint(lang: AppLanguage): String = when (lang) {
+        AppLanguage.FR -> when (this) {
+            F -> "Vert face caméra, Blanc en haut. Puis pivotez 90° à gauche pour le Rouge."
+            R -> "Gardez le Blanc en haut. Puis pivotez 90° à gauche pour le Bleu."
+            B -> "Gardez le Blanc en haut. Puis pivotez 90° à gauche pour l'Orange."
+            L -> "Gardez le Blanc en haut. Revenez au Vert puis inclinez vers vous pour le Blanc."
+            U -> "Bleu en haut, Vert en bas. Puis basculez de 180° pour la face Jaune."
+            D -> "Vert en haut, Bleu en bas. Dernière face avant ajustement et validation !"
+        }
+        AppLanguage.EN -> when (this) {
+            F -> "Green facing camera, White on top. Next turn 90° left for Red."
+            R -> "Keep White on top. Next turn 90° left for Blue."
+            B -> "Keep White on top. Next turn 90° left for Orange."
+            L -> "Keep White on top. Return to Green and tilt toward you for White."
+            U -> "Blue on top, Green on bottom. Next flip 180° for Yellow."
+            D -> "Green on top, Blue on bottom. Final face before validation!"
+        }
+        AppLanguage.AR -> when (this) {
+            F -> "الأخضر أمام الكاميرا والأبيض في الأعلى. بعدها أدر 90° يساراً للأحمر."
+            R -> "أبقِ الأبيض في الأعلى. بعدها أدر 90° يساراً للأزرق."
+            B -> "أبقِ الأبيض في الأعلى. بعدها أدر 90° يساراً للبرتقالي."
+            L -> "أبقِ الأبيض في الأعلى. عُد للأخضر وأمِل المكعب نحوك للأبيض."
+            U -> "الأزرق بالأعلى والأخضر بالأسفل. بعدها اقلب 180° للأصفر."
+            D -> "الأخضر بالأعلى والأزرق بالأسفل. الوجه الأخير قبل التحقق!"
+        }
+        AppLanguage.ES -> when (this) {
+            F -> "Verde frente a la cámara, Blanco arriba. Luego gira 90° a la izquierda para Rojo."
+            R -> "Mantén Blanco arriba. Luego gira 90° a la izquierda para Azul."
+            B -> "Mantén Blanco arriba. Luego gira 90° a la izquierda para Naranja."
+            L -> "Mantén Blanco arriba. Vuelve al Verde e inclina hacia ti para Blanco."
+            U -> "Azul arriba, Verde abajo. Luego gira 180° para Amarillo."
+            D -> "Verde arriba, Azul abajo. ¡Última cara antes de validar!"
+        }
+        AppLanguage.DE -> when (this) {
+            F -> "Grün zur Kamera, Weiß oben. Danach 90° nach links für Rot drehen."
+            R -> "Weiß bleibt oben. Danach 90° nach links für Blau drehen."
+            B -> "Weiß bleibt oben. Danach 90° nach links für Orange drehen."
+            L -> "Weiß bleibt oben. Zurück zu Grün und zu dir kippen für Weiß."
+            U -> "Blau oben, Grün unten. Danach um 180° für Gelb kippen."
+            D -> "Grün oben, Blau unten. Letzte Seite vor der Prüfung!"
+        }
+    }
 }
 
 enum class CubeColor(val faceCode: Char, val composeColor: Color) {
@@ -366,6 +489,29 @@ enum class CubeColor(val faceCode: Char, val composeColor: Color) {
     YELLOW('D', Color(0xFFFACC15)),
     ORANGE('L', Color(0xFFF97316)),
     BLUE('B', Color(0xFF2563EB));
+
+    fun label(lang: AppLanguage): String = when (lang) {
+        AppLanguage.FR -> when (this) {
+            WHITE -> "Blanc"; RED -> "Rouge"; GREEN -> "Vert"
+            YELLOW -> "Jaune"; ORANGE -> "Orange"; BLUE -> "Bleu"
+        }
+        AppLanguage.EN -> when (this) {
+            WHITE -> "White"; RED -> "Red"; GREEN -> "Green"
+            YELLOW -> "Yellow"; ORANGE -> "Orange"; BLUE -> "Blue"
+        }
+        AppLanguage.AR -> when (this) {
+            WHITE -> "أبيض"; RED -> "أحمر"; GREEN -> "أخضر"
+            YELLOW -> "أصفر"; ORANGE -> "برتقالي"; BLUE -> "أزرق"
+        }
+        AppLanguage.ES -> when (this) {
+            WHITE -> "Blanco"; RED -> "Rojo"; GREEN -> "Verde"
+            YELLOW -> "Amarillo"; ORANGE -> "Naranja"; BLUE -> "Azul"
+        }
+        AppLanguage.DE -> when (this) {
+            WHITE -> "Weiß"; RED -> "Rot"; GREEN -> "Grün"
+            YELLOW -> "Gelb"; ORANGE -> "Orange"; BLUE -> "Blau"
+        }
+    }
 
     companion object {
         fun fromChar(c: Char): CubeColor = entries.firstOrNull { it.faceCode == c } ?: WHITE
@@ -390,43 +536,68 @@ data class CubeMove(
         TurnDirection.DOUBLE -> this
     }
 
-    fun description(isFrench: Boolean): String {
-        val faceName = if (isFrench) {
-            when (face) {
-                FaceType.U -> "Haut (U)"
-                FaceType.R -> "Droite (R)"
-                FaceType.F -> "Avant (F)"
-                FaceType.D -> "Bas (D)"
-                FaceType.L -> "Gauche (L)"
-                FaceType.B -> "Arrière (B)"
+    fun description(lang: AppLanguage): String {
+        val faceName = face.title(lang)
+        return when (lang) {
+            AppLanguage.FR -> {
+                val dir = when (direction) {
+                    TurnDirection.CW -> "de 90° sens horaire"
+                    TurnDirection.CCW -> "de 90° sens antihoraire"
+                    TurnDirection.DOUBLE -> "de 180° (demi-tour)"
+                }
+                "Tourner \$faceName \$dir"
             }
-        } else {
-            when (face) {
-                FaceType.U -> "Up (U)"
-                FaceType.R -> "Right (R)"
-                FaceType.F -> "Front (F)"
-                FaceType.D -> "Down (D)"
-                FaceType.L -> "Left (L)"
-                FaceType.B -> "Back (B)"
+            AppLanguage.AR -> {
+                val dir = when (direction) {
+                    TurnDirection.CW -> "90° باتجاه عقارب الساعة"
+                    TurnDirection.CCW -> "90° عكس عقارب الساعة"
+                    TurnDirection.DOUBLE -> "180° (نصف دورة)"
+                }
+                "أدر \$faceName \$dir"
+            }
+            AppLanguage.ES -> {
+                val dir = when (direction) {
+                    TurnDirection.CW -> "90° sentido horario"
+                    TurnDirection.CCW -> "90° sentido antihorario"
+                    TurnDirection.DOUBLE -> "180° (media vuelta)"
+                }
+                "Girar \$faceName \$dir"
+            }
+            AppLanguage.DE -> {
+                val dir = when (direction) {
+                    TurnDirection.CW -> "90° im Uhrzeigersinn"
+                    TurnDirection.CCW -> "90° gegen den Uhrzeigersinn"
+                    TurnDirection.DOUBLE -> "um 180°"
+                }
+                "\$faceName \$dir drehen"
+            }
+            AppLanguage.EN -> {
+                val dir = when (direction) {
+                    TurnDirection.CW -> "90° clockwise"
+                    TurnDirection.CCW -> "90° counter-clockwise"
+                    TurnDirection.DOUBLE -> "180° half-turn"
+                }
+                "Rotate \$faceName \$dir"
             }
         }
-        val turnDesc = if (isFrench) {
-            when (direction) {
-                TurnDirection.CW -> "de 90° sens horaire"
-                TurnDirection.CCW -> "de 90° sens antihoraire"
-                TurnDirection.DOUBLE -> "de 180° (demi-tour)"
-            }
-        } else {
-            when (direction) {
-                TurnDirection.CW -> "90° clockwise"
-                TurnDirection.CCW -> "90° counter-clockwise"
-                TurnDirection.DOUBLE -> "180° half-turn"
-            }
-        }
-        return if (isFrench) "Tourner la face $faceName $turnDesc"
-        else "Rotate $faceName face $turnDesc"
     }
 }
+
+enum class ValidationIssueKind {
+    COLOR_COUNTS,
+    DUPLICATE_CENTERS,
+    INVALID_CORNER,
+    CORNER_TWIST,
+    INVALID_EDGE,
+    EDGE_FLIP,
+    PERMUTATION_PARITY
+}
+
+data class ValidationIssue(
+    val kind: ValidationIssueKind,
+    val indices: List<Int> = emptyList(),
+    val colors: List<CubeColor> = emptyList()
+)
 
 data class ValidationReport(
     val isValid: Boolean,
@@ -437,10 +608,14 @@ data class ValidationReport(
     val edgeOrientationValid: Boolean,
     val permutationParityValid: Boolean,
     val colorCounts: Map<CubeColor, Int>,
+    val colorDeltas: Map<CubeColor, Int> = emptyMap(),
+    val faultyIndices: Set<Int> = emptySet(),
+    val issues: List<ValidationIssue> = emptyList(),
     val canonicalStateString: String?
 )
 
 enum class AppScreen {
+    LOGIN,
     SCANNER,
     VALIDATION,
     PLAYER
@@ -451,31 +626,45 @@ enum class AppScreen {
     path: 'app/src/main/java/com/cubix/solver/domain/vision/ColorDetector.kt',
     category: 'domain',
     language: 'kotlin',
-    summaryFr: 'Échantillonnage ROI 3x3 sur Bitmap, conversion sRGB→CIELAB/HSV et distance Delta E',
-    summaryEn: '3x3 central ROI Bitmap sampler with sRGB→CIELAB/HSV conversion & Delta E matching',
+    summaryFr: 'Échantillonnage ROI 3x3 sur Bitmap, CIELAB/HSV et recalibration adaptative sur les 6 centres réels',
+    summaryEn: '3x3 ROI Bitmap sampler, CIELAB/HSV matching & adaptive 6-center ambient lighting calibration',
     content: `package com.cubix.solver.domain.vision
 
 import android.graphics.Bitmap
 import android.graphics.Color
 import com.cubix.solver.config.AppConfig
 import com.cubix.solver.domain.model.CubeColor
+import com.cubix.solver.domain.model.FaceType
 import kotlin.math.cbrt
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sqrt
 
+data class SampledCell(
+    val color: CubeColor,
+    val deltaE: Float,
+    val r: Int,
+    val g: Int,
+    val b: Int,
+    val lab: AppConfig.LabReference
+)
+
 data class FaceScanResult(
     val colors: List<CubeColor>,
+    val samples: List<SampledCell>,
     val averageDeltaE: Float
 )
 
 /**
- * Perceptual colorimetric detector using CIELAB Euclidean distance (Delta E)
- * with HSV low-saturation white protection against specular glare.
+ * Perceptual colorimetric detector using CIELAB Delta E with adaptive 6-center calibration
+ * so real-world indoor lighting & white-balance shifts do not cause false color errors.
  */
 class ColorDetector {
 
-    fun detectFaceColors(bitmap: Bitmap): FaceScanResult {
+    fun detectFaceColors(
+        bitmap: Bitmap,
+        calibratedCenters: Map<CubeColor, AppConfig.LabReference> = emptyMap()
+    ): FaceScanResult {
         val minDim = min(bitmap.width, bitmap.height)
         val gridPx = (minDim * AppConfig.Vision.OVERLAY_GRID_FRACTION).toInt()
         val startX = (bitmap.width - gridPx) / 2
@@ -485,6 +674,7 @@ class ColorDetector {
         val steps = AppConfig.Vision.ROI_SAMPLE_STEPS
 
         val detected = mutableListOf<CubeColor>()
+        val samples = mutableListOf<SampledCell>()
         var deltaSum = 0f
 
         for (row in 0 until AppConfig.GRID_SIZE) {
@@ -511,49 +701,106 @@ class ColorDetector {
                     }
                 }
 
-                val (color, deltaE) = classifyRgb(
-                    r = (rSum / count).toInt(),
-                    g = (gSum / count).toInt(),
-                    b = (bSum / count).toInt()
-                )
-                detected.add(color)
-                deltaSum += deltaE
+                val r = (rSum / count).toInt()
+                val g = (gSum / count).toInt()
+                val b = (bSum / count).toInt()
+                val sample = classifyRgb(r, g, b, calibratedCenters)
+                detected.add(sample.color)
+                samples.add(sample)
+                deltaSum += sample.deltaE
             }
         }
 
         return FaceScanResult(
             colors = detected,
+            samples = samples,
             averageDeltaE = deltaSum / AppConfig.FACELETS_PER_FACE
         )
     }
 
-    fun classifyRgb(r: Int, g: Int, b: Int): Pair<CubeColor, Float> {
+    fun classifyRgb(
+        r: Int,
+        g: Int,
+        b: Int,
+        calibratedCenters: Map<CubeColor, AppConfig.LabReference> = emptyMap()
+    ): SampledCell {
         val hsv = FloatArray(3)
         Color.RGBToHSV(r, g, b, hsv)
         val lab = rgbToLab(r, g, b)
+        val hasFullCalibration = calibratedCenters.size == AppConfig.FACE_COUNT
 
-        if (hsv[1] <= AppConfig.Vision.WHITE_MAX_SATURATION &&
+        if (!hasFullCalibration &&
+            hsv[1] <= AppConfig.Vision.WHITE_MAX_SATURATION &&
             hsv[2] >= AppConfig.Vision.WHITE_MIN_VALUE
         ) {
-            val ref = AppConfig.LAB_REFERENCES.getValue(CubeColor.WHITE)
-            return CubeColor.WHITE to computeDeltaE(lab, ref)
+            val ref = calibratedCenters[CubeColor.WHITE]
+                ?: AppConfig.LAB_REFERENCES.getValue(CubeColor.WHITE)
+            return SampledCell(
+                color = CubeColor.WHITE,
+                deltaE = computeDeltaE(lab, ref, AppConfig.Vision.LUMINANCE_WEIGHT),
+                r = r, g = g, b = b, lab = lab
+            )
+        }
+
+        val weight = if (hasFullCalibration) {
+            AppConfig.Vision.CALIBRATED_LUMINANCE_WEIGHT
+        } else {
+            AppConfig.Vision.LUMINANCE_WEIGHT
         }
 
         var bestColor = CubeColor.WHITE
         var bestDelta = Float.MAX_VALUE
 
-        for ((color, ref) in AppConfig.LAB_REFERENCES) {
-            val delta = computeDeltaE(lab, ref)
+        for (color in CubeColor.entries) {
+            val ref = calibratedCenters[color] ?: AppConfig.LAB_REFERENCES.getValue(color)
+            val delta = computeDeltaE(lab, ref, weight)
             if (delta < bestDelta) {
                 bestDelta = delta
                 bestColor = color
             }
         }
-        return bestColor to bestDelta
+        return SampledCell(bestColor, bestDelta, r, g, b, lab)
     }
 
-    private fun computeDeltaE(a: AppConfig.LabReference, b: AppConfig.LabReference): Float {
-        val dL = (a.l - b.l) * AppConfig.Vision.LUMINANCE_WEIGHT
+    /**
+     * Reclassify all 54 stickers against the user's own 6 captured center stickers
+     * to adapt completely to real-world ambient lighting.
+     */
+    fun reclassifyFromCenters(
+        rawSamplesByFace: Map<FaceType, List<SampledCell>>,
+        currentFacelets: List<CubeColor>
+    ): List<CubeColor> {
+        val centers = mutableMapOf<CubeColor, AppConfig.LabReference>()
+        for (face in AppConfig.STANDARD_CAPTURE_ORDER) {
+            val samples = rawSamplesByFace[face]
+            if (samples != null && samples.size == AppConfig.FACELETS_PER_FACE) {
+                centers[face.defaultColor] = samples[AppConfig.CENTER_CELL_INDEX].lab
+            }
+        }
+        if (centers.isEmpty()) return currentFacelets
+
+        val next = currentFacelets.toMutableList()
+        AppConfig.STANDARD_CAPTURE_ORDER.forEachIndexed { faceIdx, face ->
+            val samples = rawSamplesByFace[face] ?: return@forEachIndexed
+            if (samples.size != AppConfig.FACELETS_PER_FACE) return@forEachIndexed
+            for (i in 0 until AppConfig.FACELETS_PER_FACE) {
+                next[faceIdx * 9 + i] = if (i == AppConfig.CENTER_CELL_INDEX) {
+                    face.defaultColor
+                } else {
+                    val s = samples[i]
+                    classifyRgb(s.r, s.g, s.b, centers).color
+                }
+            }
+        }
+        return next
+    }
+
+    private fun computeDeltaE(
+        a: AppConfig.LabReference,
+        b: AppConfig.LabReference,
+        lumWeight: Float
+    ): Float {
+        val dL = (a.l - b.l) * lumWeight
         val dA = a.a - b.a
         val dB = a.b - b.b
         return sqrt(dL * dL + dA * dA + dB * dB)
@@ -592,16 +839,19 @@ class ColorDetector {
     path: 'app/src/main/java/com/cubix/solver/domain/solver/CubeValidator.kt',
     category: 'domain',
     language: 'kotlin',
-    summaryFr: 'Validation mathématique complète : 9 facettes/couleur, coins (mod 3), arêtes (mod 2) et parité',
-    summaryEn: 'Full mathematical cube validator: 9/color, corner twist mod 3, edge flip mod 2, parity',
+    summaryFr: 'Validation mathématique avec diagnostic exact (deltas de couleur, stickers fautifs, rotation 90°)',
+    summaryEn: 'Mathematical cube validator with pinpoint error diagnostics, faulty indices & 90° face rotation',
     content: `package com.cubix.solver.domain.solver
 
 import com.cubix.solver.config.AppConfig
 import com.cubix.solver.domain.model.CubeColor
+import com.cubix.solver.domain.model.ValidationIssue
+import com.cubix.solver.domain.model.ValidationIssueKind
 import com.cubix.solver.domain.model.ValidationReport
 
 /**
- * Verifies full group-theoretic solvability of a 54-facelet Rubik's Cube configuration.
+ * Verifies full group-theoretic solvability and pinpoints the exact stickers
+ * or parity rules that need correction.
  */
 class CubeValidator {
 
@@ -651,17 +901,45 @@ class CubeValidator {
         charArrayOf('B', 'L'), charArrayOf('B', 'R')
     )
 
+    /** Rotate a single 3x3 face 90° clockwise in case it was scanned sideways. */
+    fun rotateFaceCW(facelets: List<CubeColor>, faceIdx: Int): List<CubeColor> {
+        val next = facelets.toMutableList()
+        val base = faceIdx * 9
+        val map = intArrayOf(6, 3, 0, 7, 4, 1, 8, 5, 2)
+        for (i in 0 until 9) {
+            next[base + i] = facelets[base + map[i]]
+        }
+        return next
+    }
+
     fun validate(facelets: List<CubeColor>): ValidationReport {
         val counts = CubeColor.entries.associateWith { color ->
             facelets.count { it == color }
         }
-        val countsValid = facelets.size == AppConfig.TOTAL_FACELETS &&
-            counts.values.all { it == AppConfig.FACELETS_PER_FACE }
+        val deltas = counts
+            .mapValues { (_, c) -> c - AppConfig.FACELETS_PER_FACE }
+            .filterValues { it != 0 }
+        val countsValid = facelets.size == AppConfig.TOTAL_FACELETS && deltas.isEmpty()
 
-        val centerColors = AppConfig.STANDARD_CAPTURE_ORDER.indices.map { idx ->
-            facelets[idx * AppConfig.FACELETS_PER_FACE + AppConfig.CENTER_CELL_INDEX]
+        val centerIndices = AppConfig.STANDARD_CAPTURE_ORDER.indices.map { idx ->
+            idx * AppConfig.FACELETS_PER_FACE + AppConfig.CENTER_CELL_INDEX
         }
+        val centerColors = centerIndices.map { facelets[it] }
         val centersValid = centerColors.toSet().size == AppConfig.FACE_COUNT
+
+        val issues = mutableListOf<ValidationIssue>()
+        val faulty = mutableSetOf<Int>()
+
+        if (!countsValid) {
+            issues.add(ValidationIssue(ValidationIssueKind.COLOR_COUNTS, colors = deltas.keys.toList()))
+        }
+
+        if (!centersValid) {
+            val grouped = centerIndices.groupBy { facelets[it] }
+            val dupes = grouped.values.filter { it.size > 1 }.flatten()
+            faulty.addAll(dupes)
+            issues.add(ValidationIssue(ValidationIssueKind.DUPLICATE_CENTERS, indices = dupes))
+        }
 
         if (!countsValid || !centersValid) {
             return ValidationReport(
@@ -673,6 +951,9 @@ class CubeValidator {
                 edgeOrientationValid = false,
                 permutationParityValid = false,
                 colorCounts = counts,
+                colorDeltas = deltas,
+                faultyIndices = faulty,
+                issues = issues,
                 canonicalStateString = null
             )
         }
@@ -688,45 +969,53 @@ class CubeValidator {
         val isSolved = canonicalString == SOLVED_STATE
 
         // 1. Validate 8 corners & corner twist parity (sum mod 3 == 0)
-        val cornerPerm = IntArray(8)
+        val cornerPerm = mutableListOf<Int>()
         val seenCorners = BooleanArray(8)
         var twistSum = 0
-        var cornersOk = true
+        var allCornersOk = true
 
         for (i in 0 until 8) {
-            val cols = charArrayOf(
-                canonical[cornerFacelets[i][0]],
-                canonical[cornerFacelets[i][1]],
-                canonical[cornerFacelets[i][2]]
-            )
+            val idxs = cornerFacelets[i]
+            val cols = charArrayOf(canonical[idxs[0]], canonical[idxs[1]], canonical[idxs[2]])
             val ori = cols.indexOfFirst { it == 'U' || it == 'D' }
-            if (ori == -1) {
-                cornersOk = false
-                break
+            var found = -1
+            if (ori != -1) {
+                val c0 = cols[ori]
+                val c1 = cols[(ori + 1) % 3]
+                val c2 = cols[(ori + 2) % 3]
+                found = cornerRefs.indexOfFirst { it[0] == c0 && it[1] == c1 && it[2] == c2 }
             }
-            val c0 = cols[ori]
-            val c1 = cols[(ori + 1) % 3]
-            val c2 = cols[(ori + 2) % 3]
-            val found = cornerRefs.indexOfFirst { it[0] == c0 && it[1] == c1 && it[2] == c2 }
             if (found == -1 || seenCorners[found]) {
-                cornersOk = false
-                break
+                allCornersOk = false
+                faulty.addAll(idxs.toList())
+                issues.add(
+                    ValidationIssue(
+                        kind = ValidationIssueKind.INVALID_CORNER,
+                        indices = idxs.toList(),
+                        colors = idxs.map { facelets[it] }
+                    )
+                )
+            } else {
+                seenCorners[found] = true
+                cornerPerm.add(found)
+                twistSum += ori
             }
-            seenCorners[found] = true
-            cornerPerm[i] = found
-            twistSum += ori
         }
-        val cornerOrientationValid = cornersOk && (twistSum % 3 == 0)
+        val cornerOrientationValid = allCornersOk && (twistSum % 3 == 0)
+        if (allCornersOk && twistSum % 3 != 0) {
+            issues.add(ValidationIssue(ValidationIssueKind.CORNER_TWIST))
+        }
 
         // 2. Validate 12 edges & edge flip parity (sum mod 2 == 0)
-        val edgePerm = IntArray(12)
+        val edgePerm = mutableListOf<Int>()
         val seenEdges = BooleanArray(12)
         var flipSum = 0
-        var edgesOk = true
+        var allEdgesOk = true
 
         for (i in 0 until 12) {
-            val c0 = canonical[edgeFacelets[i][0]]
-            val c1 = canonical[edgeFacelets[i][1]]
+            val idxs = edgeFacelets[i]
+            val c0 = canonical[idxs[0]]
+            val c1 = canonical[idxs[1]]
             var found = -1
             var flip = 0
             for (e in 0 until 12) {
@@ -738,18 +1027,32 @@ class CubeValidator {
                 }
             }
             if (found == -1 || seenEdges[found]) {
-                edgesOk = false
-                break
+                allEdgesOk = false
+                faulty.addAll(idxs.toList())
+                issues.add(
+                    ValidationIssue(
+                        kind = ValidationIssueKind.INVALID_EDGE,
+                        indices = idxs.toList(),
+                        colors = idxs.map { facelets[it] }
+                    )
+                )
+            } else {
+                seenEdges[found] = true
+                edgePerm.add(found)
+                flipSum += flip
             }
-            seenEdges[found] = true
-            edgePerm[i] = found
-            flipSum += flip
         }
-        val edgeOrientationValid = edgesOk && (flipSum % 2 == 0)
+        val edgeOrientationValid = allEdgesOk && (flipSum % 2 == 0)
+        if (allEdgesOk && flipSum % 2 != 0) {
+            issues.add(ValidationIssue(ValidationIssueKind.EDGE_FLIP))
+        }
 
-        // 3. Validate permutation parity (corner parity == edge parity)
-        val permutationParityValid = cornersOk && edgesOk &&
+        // 3. Validate global permutation parity
+        val permutationParityValid = allCornersOk && allEdgesOk &&
             parity(cornerPerm) == parity(edgePerm)
+        if (allCornersOk && allEdgesOk && !permutationParityValid) {
+            issues.add(ValidationIssue(ValidationIssueKind.PERMUTATION_PARITY))
+        }
 
         return ValidationReport(
             isValid = countsValid && centersValid && cornerOrientationValid &&
@@ -761,11 +1064,14 @@ class CubeValidator {
             edgeOrientationValid = edgeOrientationValid,
             permutationParityValid = permutationParityValid,
             colorCounts = counts,
+            colorDeltas = deltas,
+            faultyIndices = faulty,
+            issues = issues,
             canonicalStateString = canonicalString
         )
     }
 
-    private fun parity(perm: IntArray): Int {
+    private fun parity(perm: List<Int>): Int {
         var inversions = 0
         for (i in perm.indices) {
             for (j in i + 1 until perm.size) {
@@ -809,18 +1115,15 @@ data class SolutionPlan(
  */
 class CubeSolver {
 
-    /** Apply a single clockwise 90° quarter turn to a 54-char Singmaster state. */
     fun applyQuarterTurn(state: CharArray, face: FaceType): CharArray {
         val next = state.copyOf()
         val base = AppConfig.STANDARD_CAPTURE_ORDER.indexOf(face) * 9
 
-        // Rotate the 3x3 face clockwise
         val faceMap = intArrayOf(6, 3, 0, 7, 4, 1, 8, 5, 2)
         for (i in 0 until 9) {
             next[base + i] = state[base + faceMap[i]]
         }
 
-        // Rotate the 12 adjacent ring stickers
         val ring = when (face) {
             FaceType.U -> intArrayOf(18, 19, 20, 36, 37, 38, 45, 46, 47, 9, 10, 11)
             FaceType.D -> intArrayOf(24, 25, 26, 15, 16, 17, 51, 52, 53, 42, 43, 44)
@@ -853,7 +1156,6 @@ class CubeSolver {
         return result.map { CubeColor.fromChar(it) }
     }
 
-    /** Generate a valid WCA-style random scramble and build its optimal SolutionPlan. */
     fun createDemoScramble(length: Int = AppConfig.Animation.DEMO_SCRAMBLE_MOVES): SolutionPlan {
         val faces = FaceType.entries
         val dirs = TurnDirection.entries
@@ -876,10 +1178,6 @@ class CubeSolver {
         return buildPlan(initialColors, solutionMoves, scramble)
     }
 
-    /**
-     * Solve an arbitrary valid 54-char state string using iterative deepening search (IDA*)
-     * with heuristic pruning and algebraic move reduction.
-     */
     fun solveState(
         initialColors: List<CubeColor>,
         canonicalState: String,
@@ -932,7 +1230,6 @@ class CubeSolver {
         return buildPlan(initialColors, optimizeMoves(path))
     }
 
-    /** Merge consecutive same-face turns (e.g., R + R -> R2, U + U' -> cancel). */
     fun optimizeMoves(moves: List<CubeMove>): List<CubeMove> {
         val stack = ArrayDeque<CubeMove>()
         for (move in moves) {
@@ -981,14 +1278,20 @@ class CubeSolver {
     summaryEn: 'Standard English Android string resources (values/strings.xml)',
     content: `<resources>
     <string name="app_name">Cubix Solver</string>
+    <string name="login_title">Welcome to Cubix Solver</string>
+    <string name="login_subtitle">Sign in to keep your language and preferences, or continue as a guest.</string>
+    <string name="login_name_label">Your name or email</string>
+    <string name="login_cta">Sign In</string>
+    <string name="login_guest">Continue as Guest</string>
+    <string name="sign_out">Sign Out</string>
     <string name="tab_scanner">Scanner</string>
-    <string name="tab_validation">Validate</string>
+    <string name="tab_validation">Adjust</string>
     <string name="tab_player">3D Solve</string>
     <string name="demo_mode_cta">Demo Mode (Random Scramble)</string>
-    <string name="mode_camera">Camera</string>
-    <string name="mode_gallery">Gallery</string>
+    <string name="mode_camera">Enable Camera</string>
     <string name="capture_face">Capture Face</string>
-    <string name="import_gallery">Import Photo</string>
+    <string name="import_gallery">Gallery</string>
+    <string name="recalibrate_centers">Recalibrate 6 Centers</string>
     <string name="solve_button">Compute Solution</string>
     <string name="remaining_moves_format">Remaining moves: %1$d / %2$d</string>
     <string name="cube_solved">Cube Solved!</string>
@@ -998,8 +1301,15 @@ class CubeSolver {
     <string name="previous_move">Previous</string>
     <string name="next_move">Next</string>
     <string name="restart">Restart</string>
-    <string name="valid_cube">Mathematically valid cube</string>
-    <string name="invalid_cube">Fix parity or sticker counts</string>
+    <string name="valid_cube">Cube valid and ready to solve</string>
+    <string name="invalid_cube">Exact errors detected:</string>
+    <string name="err_duplicate_center">Two faces share the same center sticker.</string>
+    <string name="err_invalid_corner">Impossible or duplicate corner (marked in red).</string>
+    <string name="err_corner_twist">A corner is twisted (sum mod 3 != 0). Check if a face is rotated 90°.</string>
+    <string name="err_invalid_edge">Impossible or duplicate edge (marked in red).</string>
+    <string name="err_edge_flip">An edge is flipped (odd parity). Check edge colors.</string>
+    <string name="err_perm_parity">Two pieces are swapped. Check colors or rotate a face 90°.</string>
+    <string name="rotate_tip">Tip: tap 90° on a face if it was scanned sideways.</string>
 </resources>
 `,
   },
@@ -1007,18 +1317,24 @@ class CubeSolver {
     path: 'app/src/main/res/values-fr/strings.xml',
     category: 'resources',
     language: 'xml',
-    summaryFr: 'Ressources textuelles françaises standard (values-fr/strings.xml)',
-    summaryEn: 'Standard French Android string resources (values-fr/strings.xml)',
+    summaryFr: 'Ressources textuelles françaises (values-fr/strings.xml)',
+    summaryEn: 'French Android string resources (values-fr/strings.xml)',
     content: `<resources>
     <string name="app_name">Cubix Solver</string>
+    <string name="login_title">Bienvenue sur Cubix Solver</string>
+    <string name="login_subtitle">Connectez-vous pour enregistrer vos préférences ou continuez en mode invité.</string>
+    <string name="login_name_label">Votre nom ou e-mail</string>
+    <string name="login_cta">Se connecter</string>
+    <string name="login_guest">Continuer en invité</string>
+    <string name="sign_out">Déconnexion</string>
     <string name="tab_scanner">Scanner</string>
-    <string name="tab_validation">Valider</string>
+    <string name="tab_validation">Ajuster</string>
     <string name="tab_player">Solution 3D</string>
     <string name="demo_mode_cta">Mode Démo (Mélange aléatoire)</string>
-    <string name="mode_camera">Caméra</string>
-    <string name="mode_gallery">Galerie</string>
+    <string name="mode_camera">Activer la caméra</string>
     <string name="capture_face">Capturer la face</string>
-    <string name="import_gallery">Importer une photo</string>
+    <string name="import_gallery">Galerie</string>
+    <string name="recalibrate_centers">Recalibrer 6 centres</string>
     <string name="solve_button">Résoudre le cube</string>
     <string name="remaining_moves_format">Mouvements restants : %1$d / %2$d</string>
     <string name="cube_solved">Cube résolu !</string>
@@ -1028,8 +1344,144 @@ class CubeSolver {
     <string name="previous_move">Précédent</string>
     <string name="next_move">Suivant</string>
     <string name="restart">Recommencer</string>
-    <string name="valid_cube">Cube mathématiquement valide</string>
-    <string name="invalid_cube">Corriger la parité ou les couleurs</string>
+    <string name="valid_cube">Cube valide et prêt à résoudre</string>
+    <string name="invalid_cube">Erreurs précises détectées :</string>
+    <string name="err_duplicate_center">Deux faces ont le même centre.</string>
+    <string name="err_invalid_corner">Coin impossible ou en double (surligné en rouge).</string>
+    <string name="err_corner_twist">Un coin est mal orienté. Vérifiez si une face est tournée de 90°.</string>
+    <string name="err_invalid_edge">Arête impossible ou en double (surlignée en rouge).</string>
+    <string name="err_edge_flip">Une arête est inversée (parité impaire).</string>
+    <string name="err_perm_parity">Deux pièces sont échangées. Vérifiez les couleurs ou pivotez une face.</string>
+    <string name="rotate_tip">Astuce : touchez 90° sur une face si elle a été scannée tournée.</string>
+</resources>
+`,
+  },
+  {
+    path: 'app/src/main/res/values-ar/strings.xml',
+    category: 'resources',
+    language: 'xml',
+    summaryFr: 'Ressources textuelles arabes avec support RTL natif (values-ar/strings.xml)',
+    summaryEn: 'Arabic Android string resources with native RTL support (values-ar/strings.xml)',
+    content: `<resources>
+    <string name="app_name">كيوبيكس سولفر</string>
+    <string name="login_title">مرحباً بك في كيوبيكس</string>
+    <string name="login_subtitle">سجّل الدخول لحفظ لغتك وتفضيلاتك أو تابع مباشرة كضيف.</string>
+    <string name="login_name_label">الاسم أو البريد الإلكتروني</string>
+    <string name="login_cta">تسجيل الدخول</string>
+    <string name="login_guest">المتابعة كضيف</string>
+    <string name="sign_out">تسجيل الخروج</string>
+    <string name="tab_scanner">الماسح</string>
+    <string name="tab_validation">تعديل</string>
+    <string name="tab_player">الحل 3D</string>
+    <string name="demo_mode_cta">وضع تجريبي (خلط عشوائي)</string>
+    <string name="mode_camera">تفعيل الكاميرا</string>
+    <string name="capture_face">التقاط الوجه</string>
+    <string name="import_gallery">المعرض</string>
+    <string name="recalibrate_centers">إعادة المعايرة بالمراكز</string>
+    <string name="solve_button">حساب الحل الأمثل</string>
+    <string name="remaining_moves_format">الحركات المتبقية: %1$d / %2$d</string>
+    <string name="cube_solved">تم حل المكعب!</string>
+    <string name="speed_label">السرعة: %1$.2fx</string>
+    <string name="play">تشغيل</string>
+    <string name="pause">إيقاف</string>
+    <string name="previous_move">السابق</string>
+    <string name="next_move">التالي</string>
+    <string name="restart">إعادة</string>
+    <string name="valid_cube">المكعب صحيح وجاهز للحل</string>
+    <string name="invalid_cube">الأخطاء الدقيقة المكتشفة:</string>
+    <string name="err_duplicate_center">يوجد وجهان بنفس لون المركز.</string>
+    <string name="err_invalid_corner">زاوية مستحيلة أو مكررة (محددة بالأحمر).</string>
+    <string name="err_corner_twist">زاوية ملتوية بشكل غير صحيح. تحقق من تدوير أحد الأوجه 90°.</string>
+    <string name="err_invalid_edge">حافة مستحيلة أو مكررة (محددة بالأحمر).</string>
+    <string name="err_edge_flip">حافة مقلوبة (تكافؤ فردي).</string>
+    <string name="err_perm_parity">قطعتان متبادلتان. تحقق من الألوان أو أدر وجهاً 90°.</string>
+    <string name="rotate_tip">نصيحة: اضغط 90° فوق أي وجه إذا تم مسحه مدوّراً.</string>
+</resources>
+`,
+  },
+  {
+    path: 'app/src/main/res/values-es/strings.xml',
+    category: 'resources',
+    language: 'xml',
+    summaryFr: 'Ressources textuelles espagnoles (values-es/strings.xml)',
+    summaryEn: 'Spanish Android string resources (values-es/strings.xml)',
+    content: `<resources>
+    <string name="app_name">Cubix Solver</string>
+    <string name="login_title">Bienvenido a Cubix Solver</string>
+    <string name="login_subtitle">Inicia sesión para guardar tus preferencias o entra como invitado.</string>
+    <string name="login_name_label">Tu nombre o correo</string>
+    <string name="login_cta">Iniciar sesión</string>
+    <string name="login_guest">Continuar como invitado</string>
+    <string name="sign_out">Cerrar sesión</string>
+    <string name="tab_scanner">Escáner</string>
+    <string name="tab_validation">Ajustar</string>
+    <string name="tab_player">Solución 3D</string>
+    <string name="demo_mode_cta">Modo Demo (Mezcla aleatoria)</string>
+    <string name="mode_camera">Activar cámara</string>
+    <string name="capture_face">Capturar cara</string>
+    <string name="import_gallery">Galería</string>
+    <string name="recalibrate_centers">Recalibrar 6 centros</string>
+    <string name="solve_button">Calcular solución</string>
+    <string name="remaining_moves_format">Movimientos restantes: %1$d / %2$d</string>
+    <string name="cube_solved">¡Cubo resuelto!</string>
+    <string name="speed_label">Velocidad: %1$.2fx</string>
+    <string name="play">Reproducir</string>
+    <string name="pause">Pausar</string>
+    <string name="previous_move">Anterior</string>
+    <string name="next_move">Siguiente</string>
+    <string name="restart">Reiniciar</string>
+    <string name="valid_cube">Cubo válido y listo para resolver</string>
+    <string name="invalid_cube">Errores exactos detectados:</string>
+    <string name="err_duplicate_center">Dos caras comparten el mismo centro.</string>
+    <string name="err_invalid_corner">Esquina imposible o duplicada (marcada en rojo).</string>
+    <string name="err_corner_twist">Una esquina está mal orientada. Revisa si una cara está girada 90°.</string>
+    <string name="err_invalid_edge">Arista imposible o duplicada (marcada en rojo).</string>
+    <string name="err_edge_flip">Una arista está volteada (paridad impar).</string>
+    <string name="err_perm_parity">Dos piezas están intercambiadas. Revisa colores o gira una cara 90°.</string>
+    <string name="rotate_tip">Consejo: toca 90° en una cara si se escaneó girada.</string>
+</resources>
+`,
+  },
+  {
+    path: 'app/src/main/res/values-de/strings.xml',
+    category: 'resources',
+    language: 'xml',
+    summaryFr: 'Ressources textuelles allemandes (values-de/strings.xml)',
+    summaryEn: 'German Android string resources (values-de/strings.xml)',
+    content: `<resources>
+    <string name="app_name">Cubix Solver</string>
+    <string name="login_title">Willkommen bei Cubix Solver</string>
+    <string name="login_subtitle">Melde dich an, um Sprache und Design zu speichern, oder starte als Gast.</string>
+    <string name="login_name_label">Name oder E-Mail</string>
+    <string name="login_cta">Anmelden</string>
+    <string name="login_guest">Als Gast fortfahren</string>
+    <string name="sign_out">Abmelden</string>
+    <string name="tab_scanner">Scanner</string>
+    <string name="tab_validation">Prüfen</string>
+    <string name="tab_player">3D-Löser</string>
+    <string name="demo_mode_cta">Demo-Modus (Zufallsmischung)</string>
+    <string name="mode_camera">Kamera aktivieren</string>
+    <string name="capture_face">Seite erfassen</string>
+    <string name="import_gallery">Galerie</string>
+    <string name="recalibrate_centers">6 Zentren kalibrieren</string>
+    <string name="solve_button">Lösung berechnen</string>
+    <string name="remaining_moves_format">Verbleibende Züge: %1$d / %2$d</string>
+    <string name="cube_solved">Würfel gelöst!</string>
+    <string name="speed_label">Tempo: %1$.2fx</string>
+    <string name="play">Start</string>
+    <string name="pause">Pause</string>
+    <string name="previous_move">Zurück</string>
+    <string name="next_move">Weiter</string>
+    <string name="restart">Neustart</string>
+    <string name="valid_cube">Würfel gültig und bereit</string>
+    <string name="invalid_cube">Genaue Fehler erkannt:</string>
+    <string name="err_duplicate_center">Zwei Seiten haben dasselbe Mittelfeld.</string>
+    <string name="err_invalid_corner">Unmögliche oder doppelte Ecke (rot markiert).</string>
+    <string name="err_corner_twist">Eine Ecke ist verdreht. Prüfe, ob eine Seite um 90° gedreht wurde.</string>
+    <string name="err_invalid_edge">Unmögliche oder doppelte Kante (rot markiert).</string>
+    <string name="err_edge_flip">Eine Kante ist umgedreht (ungerade Parität).</string>
+    <string name="err_perm_parity">Zwei Steine vertauscht. Farben prüfen oder Seite um 90° drehen.</string>
+    <string name="rotate_tip">Tipp: Tippe auf 90° über einer Seite, wenn sie verdreht gescannt wurde.</string>
 </resources>
 `,
   },

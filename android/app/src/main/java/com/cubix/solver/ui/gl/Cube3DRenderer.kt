@@ -112,7 +112,6 @@ class Cube3DRenderer : GLSurfaceView.Renderer {
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
         GLES20.glUseProgram(program)
 
-        // Advance active slice animation
         var sliceAngle = 0f
         val anim = activeMove
         if (anim != null) {
@@ -164,7 +163,6 @@ class Cube3DRenderer : GLSurfaceView.Renderer {
         val stickerOff = AppConfig.Renderer3D.STICKER_OFFSET
         val stickerScale = AppConfig.Renderer3D.STICKER_SCALE
 
-        // Draw 6 dark core faces + colored exterior stickers
         drawFaceQuad(0f, coreHalf, 0f, -90f, 1f, 0f, 0f, AppConfig.Renderer3D.CUBIE_SIZE, AppConfig.GL_CORE_COLOR)
         drawFaceQuad(0f, -coreHalf, 0f, 90f, 1f, 0f, 0f, AppConfig.Renderer3D.CUBIE_SIZE, AppConfig.GL_CORE_COLOR)
         drawFaceQuad(0f, 0f, coreHalf, 0f, 0f, 1f, 0f, AppConfig.Renderer3D.CUBIE_SIZE, AppConfig.GL_CORE_COLOR)

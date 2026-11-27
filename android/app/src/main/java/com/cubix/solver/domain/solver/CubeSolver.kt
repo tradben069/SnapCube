@@ -19,18 +19,15 @@ data class SolutionPlan(
  */
 class CubeSolver {
 
-    /** Apply a single clockwise 90° quarter turn to a 54-char Singmaster state. */
     fun applyQuarterTurn(state: CharArray, face: FaceType): CharArray {
         val next = state.copyOf()
         val base = AppConfig.STANDARD_CAPTURE_ORDER.indexOf(face) * 9
 
-        // Rotate the 3x3 face clockwise
         val faceMap = intArrayOf(6, 3, 0, 7, 4, 1, 8, 5, 2)
         for (i in 0 until 9) {
             next[base + i] = state[base + faceMap[i]]
         }
 
-        // Rotate the 12 adjacent ring stickers
         val ring = when (face) {
             FaceType.U -> intArrayOf(18, 19, 20, 36, 37, 38, 45, 46, 47, 9, 10, 11)
             FaceType.D -> intArrayOf(24, 25, 26, 15, 16, 17, 51, 52, 53, 42, 43, 44)
@@ -63,7 +60,6 @@ class CubeSolver {
         return result.map { CubeColor.fromChar(it) }
     }
 
-    /** Generate a valid WCA-style random scramble and build its optimal SolutionPlan. */
     fun createDemoScramble(length: Int = AppConfig.Animation.DEMO_SCRAMBLE_MOVES): SolutionPlan {
         val faces = FaceType.entries
         val dirs = TurnDirection.entries
@@ -86,10 +82,6 @@ class CubeSolver {
         return buildPlan(initialColors, solutionMoves, scramble)
     }
 
-    /**
-     * Solve an arbitrary valid 54-char state string using iterative deepening search (IDA*)
-     * with heuristic pruning and algebraic move reduction.
-     */
     fun solveState(
         initialColors: List<CubeColor>,
         canonicalState: String,
@@ -142,7 +134,6 @@ class CubeSolver {
         return buildPlan(initialColors, optimizeMoves(path))
     }
 
-    /** Merge consecutive same-face turns (e.g., R + R -> R2, U + U' -> cancel). */
     fun optimizeMoves(moves: List<CubeMove>): List<CubeMove> {
         val stack = ArrayDeque<CubeMove>()
         for (move in moves) {

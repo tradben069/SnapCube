@@ -1,0 +1,35 @@
+<resources>
+    <string name="app_name">Cubix Solver</string>
+    <string name="login_title">Willkommen bei Cubix Solver</string>
+    <string name="login_subtitle">Melde dich an, um Sprache und Design zu speichern, oder starte als Gast.</string>
+    <string name="login_name_label">Name oder E-Mail</string>
+    <string name="login_cta">Anmelden</string>
+    <string name="login_guest">Als Gast fortfahren</string>
+    <string name="sign_out">Abmelden</string>
+    <string name="tab_scanner">Scanner</string>
+    <string name="tab_validation">Prüfen</string>
+    <string name="tab_player">3D-Löser</string>
+    <string name="demo_mode_cta">Demo-Modus (Zufallsmischung)</string>
+    <string name="mode_camera">Kamera aktivieren</string>
+    <string name="capture_face">Seite erfassen</string>
+    <string name="import_gallery">Galerie</string>
+    <string name="recalibrate_centers">6 Zentren kalibrieren</string>
+    <string name="solve_button">Lösung berechnen</string>
+    <string name="remaining_moves_format">Verbleibende Züge: %1$d / %2$d</string>
+    <string name="cube_solved">Würfel gelöst!</string>
+    <string name="speed_label">Tempo: %1$.2fx</string>
+    <string name="play">Start</string>
+    <string name="pause">Pause</string>
+    <string name="previous_move">Zurück</string>
+    <string name="next_move">Weiter</string>
+    <string name="restart">Neustart</string>
+    <string name="valid_cube">Würfel gültig und bereit</string>
+    <string name="invalid_cube">Genaue Fehler erkannt:</string>
+    <string name="err_duplicate_center">Zwei Seiten haben dasselbe Mittelfeld.</string>
+    <string name="err_invalid_corner">Unmögliche oder doppelte Ecke (rot markiert).</string>
+    <string name="err_corner_twist">Eine Ecke ist verdreht. Prüfe, ob eine Seite um 90° gedreht wurde.</string>
+    <string name="err_invalid_edge">Unmögliche oder doppelte Kante (rot markiert).</string>
+    <string name="err_edge_flip">Eine Kante ist umgedreht (ungerade Parität).</string>
+    <string name="err_perm_parity">Zwei Steine vertauscht. Farben prüfen oder Seite um 90° drehen.</string>
+    <string name="rotate_tip">Tipp: Tippe auf 90° über einer Seite, wenn sie verdreht gescannt wurde.</string>
+</resources>

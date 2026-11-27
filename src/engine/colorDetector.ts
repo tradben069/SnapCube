@@ -7,15 +7,16 @@ export interface LabColor {
 }
 
 export interface HsvColor {
-  h: number; // 0..360
-  s: number; // 0..1
-  v: number; // 0..1
+  h: number;
+  s: number;
+  v: number;
 }
 
 export interface DetectedCell {
   code: FaceCode;
   deltaE: number;
   sampledRgb: [number, number, number];
+  lab: LabColor;
 }
 
 export interface FaceDetectionResult {
@@ -36,13 +37,11 @@ export function rgbToLab(r: number, g: number, b: number): LabColor {
   const linG = sg > 0.04045 ? Math.pow((sg + 0.055) / 1.055, 2.4) : sg / 12.92;
   const linB = sb > 0.04045 ? Math.pow((sb + 0.055) / 1.055, 2.4) : sb / 12.92;
 
-  // sRGB D65 to XYZ
   const x = (linR * 0.4124564 + linG * 0.3575761 + linB * 0.1804375) / 0.95047;
-  const y = (linR * 0.2126729 + linG * 0.7151522 + linB * 0.0721750) / 1.00000;
+  const y = (linR * 0.2126729 + linG * 0.7151522 + linB * 0.0721750) / 1.0;
   const z = (linR * 0.0193339 + linG * 0.1191920 + linB * 0.9503041) / 1.08883;
 
-  const f = (t: number) =>
-    t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116;
+  const f = (t: number) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
 
   const fx = f(x);
   const fy = f(y);
@@ -55,9 +54,6 @@ export function rgbToLab(r: number, g: number, b: number): LabColor {
   };
 }
 
-/**
- * Convert sRGB (0..255) to HSV to guard glare/white sticker discrimination.
- */
 export function rgbToHsv(r: number, g: number, b: number): HsvColor {
   const rn = r / 255;
   const gn = g / 255;
@@ -85,42 +81,64 @@ export function rgbToHsv(r: number, g: number, b: number): HsvColor {
   };
 }
 
+function deltaEWeighted(a: LabColor, b: LabColor, lumWeight = 0.55): number {
+  const dL = (a.L - b.L) * lumWeight;
+  const da = a.a - b.a;
+  const db = a.b - b.b;
+  return Math.sqrt(dL * dL + da * da + db * db);
+}
+
 /**
- * Classify a sampled RGB pixel against the 6 reference Rubik's Cube colors using
- * CIELAB Euclidean distance (Delta E) with HSV low-saturation white protection.
+ * Classify a sampled RGB color against calibrated user centers (when available)
+ * or fallback reference CIELAB palette.
  */
-export function classifyRgbColor(r: number, g: number, b: number): DetectedCell {
+export function classifyRgbColor(
+  r: number,
+  g: number,
+  b: number,
+  calibratedCenters?: Partial<Record<FaceCode, LabColor>>
+): DetectedCell {
   const hsv = rgbToHsv(r, g, b);
   const lab = rgbToLab(r, g, b);
 
-  // Low-saturation bright surfaces under indoor glare resolve cleanly to White (U)
-  if (
-    hsv.s <= APP_CONFIG.CAPTURE.LOW_SATURATION_WHITE_THRESHOLD &&
-    hsv.v >= APP_CONFIG.CAPTURE.HIGH_VALUE_WHITE_THRESHOLD
-  ) {
-    const refU = APP_CONFIG.COLORS.U.lab;
-    const dL = (lab.L - refU[0]) * 0.45;
-    const da = lab.a - refU[1];
-    const db = lab.b - refU[2];
-    return {
-      code: 'U',
-      deltaE: Math.sqrt(dL * dL + da * da + db * db),
-      sampledRgb: [Math.round(r), Math.round(g), Math.round(b)],
-    };
+  // If all 6 user centers are calibrated under real ambient lighting, match directly against them
+  const hasFullCalibration =
+    calibratedCenters &&
+    APP_CONFIG.FACE_ORDER.every((code) => Boolean(calibratedCenters[code]));
+
+  if (!hasFullCalibration) {
+    // Low-saturation bright stickers under indoor glare resolve cleanly to White (U)
+    if (
+      hsv.s <= APP_CONFIG.CAPTURE.LOW_SATURATION_WHITE_THRESHOLD &&
+      hsv.v >= APP_CONFIG.CAPTURE.HIGH_VALUE_WHITE_THRESHOLD
+    ) {
+      const refU = calibratedCenters?.U ?? {
+        L: APP_CONFIG.COLORS.U.lab[0],
+        a: APP_CONFIG.COLORS.U.lab[1],
+        b: APP_CONFIG.COLORS.U.lab[2],
+      };
+      return {
+        code: 'U',
+        deltaE: deltaEWeighted(lab, refU, 0.45),
+        sampledRgb: [Math.round(r), Math.round(g), Math.round(b)],
+        lab,
+      };
+    }
   }
 
   let bestCode: FaceCode = 'U';
   let minDeltaE = Number.POSITIVE_INFINITY;
 
   for (const code of APP_CONFIG.FACE_ORDER) {
-    const ref = APP_CONFIG.COLORS[code].lab;
-    // Slight luminance down-weighting (0.55) makes matching resilient to shadows & highlights
-    const dL = (lab.L - ref[0]) * 0.55;
-    const da = lab.a - ref[1];
-    const db = lab.b - ref[2];
-    const deltaE = Math.sqrt(dL * dL + da * da + db * db);
-    if (deltaE < minDeltaE) {
-      minDeltaE = deltaE;
+    const refLab: LabColor = calibratedCenters?.[code] ?? {
+      L: APP_CONFIG.COLORS[code].lab[0],
+      a: APP_CONFIG.COLORS[code].lab[1],
+      b: APP_CONFIG.COLORS[code].lab[2],
+    };
+    const weight = hasFullCalibration ? 0.72 : 0.55;
+    const d = deltaEWeighted(lab, refLab, weight);
+    if (d < minDeltaE) {
+      minDeltaE = d;
       bestCode = code;
     }
   }
@@ -129,7 +147,40 @@ export function classifyRgbColor(r: number, g: number, b: number): DetectedCell 
     code: bestCode,
     deltaE: minDeltaE,
     sampledRgb: [Math.round(r), Math.round(g), Math.round(b)],
+    lab,
   };
+}
+
+/**
+ * Reclassify all 54 captured stickers using the user's own 6 captured center stickers
+ * as the ambient-lighting reference palette (eliminates room light / white balance bias).
+ */
+export function reclassifyCubeFromCapturedCenters(
+  rawSamplesByFace: Partial<Record<FaceCode, DetectedCell[]>>,
+  currentFacelets: FaceCode[]
+): FaceCode[] {
+  const centers: Partial<Record<FaceCode, LabColor>> = {};
+  for (const face of APP_CONFIG.FACE_ORDER) {
+    const faceSamples = rawSamplesByFace[face];
+    if (faceSamples && faceSamples[APP_CONFIG.CENTER_INDEX_IN_FACE]) {
+      centers[face] = faceSamples[APP_CONFIG.CENTER_INDEX_IN_FACE].lab;
+    }
+  }
+
+  const next = [...currentFacelets];
+  APP_CONFIG.FACE_ORDER.forEach((face, faceIdx) => {
+    const samples = rawSamplesByFace[face];
+    if (!samples || samples.length !== APP_CONFIG.FACELETS_PER_FACE) return;
+    for (let i = 0; i < APP_CONFIG.FACELETS_PER_FACE; i++) {
+      if (i === APP_CONFIG.CENTER_INDEX_IN_FACE) {
+        next[faceIdx * 9 + i] = face;
+      } else {
+        const [r, g, b] = samples[i].sampledRgb;
+        next[faceIdx * 9 + i] = classifyRgbColor(r, g, b, centers).code;
+      }
+    }
+  });
+  return next;
 }
 
 /**
@@ -138,7 +189,8 @@ export function classifyRgbColor(r: number, g: number, b: number): DetectedCell 
 export function detectFaceFromImageSource(
   source: HTMLVideoElement | HTMLImageElement | HTMLCanvasElement,
   workCanvas: HTMLCanvasElement,
-  gridFraction: number = APP_CONFIG.CAPTURE.GRID_OVERLAY_FRACTION
+  gridFraction: number = APP_CONFIG.CAPTURE.GRID_OVERLAY_FRACTION,
+  calibratedCenters?: Partial<Record<FaceCode, LabColor>>
 ): FaceDetectionResult | null {
   const srcWidth =
     source instanceof HTMLVideoElement
@@ -161,7 +213,6 @@ export function detectFaceFromImageSource(
   const ctx = workCanvas.getContext('2d', { willReadFrequently: true });
   if (!ctx) return null;
 
-  // Center-crop square matching the viewfinder overlay
   const minDim = Math.min(srcWidth, srcHeight);
   const cropSize = minDim * gridFraction;
   const cropX = (srcWidth - cropSize) / 2;
@@ -202,7 +253,12 @@ export function detectFaceFromImageSource(
         }
       }
 
-      const detected = classifyRgbColor(rSum / count, gSum / count, bSum / count);
+      const detected = classifyRgbColor(
+        rSum / count,
+        gSum / count,
+        bSum / count,
+        calibratedCenters
+      );
       details.push(detected);
       cells.push(detected.code);
       deltaSum += detected.deltaE;

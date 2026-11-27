@@ -1,0 +1,35 @@
+<resources>
+    <string name="app_name">Cubix Solver</string>
+    <string name="login_title">Bienvenido a Cubix Solver</string>
+    <string name="login_subtitle">Inicia sesión para guardar tus preferencias o entra como invitado.</string>
+    <string name="login_name_label">Tu nombre o correo</string>
+    <string name="login_cta">Iniciar sesión</string>
+    <string name="login_guest">Continuar como invitado</string>
+    <string name="sign_out">Cerrar sesión</string>
+    <string name="tab_scanner">Escáner</string>
+    <string name="tab_validation">Ajustar</string>
+    <string name="tab_player">Solución 3D</string>
+    <string name="demo_mode_cta">Modo Demo (Mezcla aleatoria)</string>
+    <string name="mode_camera">Activar cámara</string>
+    <string name="capture_face">Capturar cara</string>
+    <string name="import_gallery">Galería</string>
+    <string name="recalibrate_centers">Recalibrar 6 centros</string>
+    <string name="solve_button">Calcular solución</string>
+    <string name="remaining_moves_format">Movimientos restantes: %1$d / %2$d</string>
+    <string name="cube_solved">¡Cubo resuelto!</string>
+    <string name="speed_label">Velocidad: %1$.2fx</string>
+    <string name="play">Reproducir</string>
+    <string name="pause">Pausar</string>
+    <string name="previous_move">Anterior</string>
+    <string name="next_move">Siguiente</string>
+    <string name="restart">Reiniciar</string>
+    <string name="valid_cube">Cubo válido y listo para resolver</string>
+    <string name="invalid_cube">Errores exactos detectados:</string>
+    <string name="err_duplicate_center">Dos caras comparten el mismo centro.</string>
+    <string name="err_invalid_corner">Esquina imposible o duplicada (marcada en rojo).</string>
+    <string name="err_corner_twist">Una esquina está mal orientada. Revisa si una cara está girada 90°.</string>
+    <string name="err_invalid_edge">Arista imposible o duplicada (marcada en rojo).</string>
+    <string name="err_edge_flip">Una arista está volteada (paridad impar).</string>
+    <string name="err_perm_parity">Dos piezas están intercambiadas. Revisa colores o gira una cara 90°.</string>
+    <string name="rotate_tip">Consejo: toca 90° en una cara si se escaneó girada.</string>
+</resources>

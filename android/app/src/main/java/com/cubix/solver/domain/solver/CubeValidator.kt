@@ -2,10 +2,13 @@ package com.cubix.solver.domain.solver
 
 import com.cubix.solver.config.AppConfig
 import com.cubix.solver.domain.model.CubeColor
+import com.cubix.solver.domain.model.ValidationIssue
+import com.cubix.solver.domain.model.ValidationIssueKind
 import com.cubix.solver.domain.model.ValidationReport
 
 /**
- * Verifies full group-theoretic solvability of a 54-facelet Rubik's Cube configuration.
+ * Verifies full group-theoretic solvability and pinpoints the exact stickers
+ * or parity rules that need correction.
  */
 class CubeValidator {
 
@@ -55,17 +58,45 @@ class CubeValidator {
         charArrayOf('B', 'L'), charArrayOf('B', 'R')
     )
 
+    /** Rotate a single 3x3 face 90° clockwise in case it was scanned sideways. */
+    fun rotateFaceCW(facelets: List<CubeColor>, faceIdx: Int): List<CubeColor> {
+        val next = facelets.toMutableList()
+        val base = faceIdx * 9
+        val map = intArrayOf(6, 3, 0, 7, 4, 1, 8, 5, 2)
+        for (i in 0 until 9) {
+            next[base + i] = facelets[base + map[i]]
+        }
+        return next
+    }
+
     fun validate(facelets: List<CubeColor>): ValidationReport {
         val counts = CubeColor.entries.associateWith { color ->
             facelets.count { it == color }
         }
-        val countsValid = facelets.size == AppConfig.TOTAL_FACELETS &&
-            counts.values.all { it == AppConfig.FACELETS_PER_FACE }
+        val deltas = counts
+            .mapValues { (_, c) -> c - AppConfig.FACELETS_PER_FACE }
+            .filterValues { it != 0 }
+        val countsValid = facelets.size == AppConfig.TOTAL_FACELETS && deltas.isEmpty()
 
-        val centerColors = AppConfig.STANDARD_CAPTURE_ORDER.indices.map { idx ->
-            facelets[idx * AppConfig.FACELETS_PER_FACE + AppConfig.CENTER_CELL_INDEX]
+        val centerIndices = AppConfig.STANDARD_CAPTURE_ORDER.indices.map { idx ->
+            idx * AppConfig.FACELETS_PER_FACE + AppConfig.CENTER_CELL_INDEX
         }
+        val centerColors = centerIndices.map { facelets[it] }
         val centersValid = centerColors.toSet().size == AppConfig.FACE_COUNT
+
+        val issues = mutableListOf<ValidationIssue>()
+        val faulty = mutableSetOf<Int>()
+
+        if (!countsValid) {
+            issues.add(ValidationIssue(ValidationIssueKind.COLOR_COUNTS, colors = deltas.keys.toList()))
+        }
+
+        if (!centersValid) {
+            val grouped = centerIndices.groupBy { facelets[it] }
+            val dupes = grouped.values.filter { it.size > 1 }.flatten()
+            faulty.addAll(dupes)
+            issues.add(ValidationIssue(ValidationIssueKind.DUPLICATE_CENTERS, indices = dupes))
+        }
 
         if (!countsValid || !centersValid) {
             return ValidationReport(
@@ -77,6 +108,9 @@ class CubeValidator {
                 edgeOrientationValid = false,
                 permutationParityValid = false,
                 colorCounts = counts,
+                colorDeltas = deltas,
+                faultyIndices = faulty,
+                issues = issues,
                 canonicalStateString = null
             )
         }
@@ -92,45 +126,53 @@ class CubeValidator {
         val isSolved = canonicalString == SOLVED_STATE
 
         // 1. Validate 8 corners & corner twist parity (sum mod 3 == 0)
-        val cornerPerm = IntArray(8)
+        val cornerPerm = mutableListOf<Int>()
         val seenCorners = BooleanArray(8)
         var twistSum = 0
-        var cornersOk = true
+        var allCornersOk = true
 
         for (i in 0 until 8) {
-            val cols = charArrayOf(
-                canonical[cornerFacelets[i][0]],
-                canonical[cornerFacelets[i][1]],
-                canonical[cornerFacelets[i][2]]
-            )
+            val idxs = cornerFacelets[i]
+            val cols = charArrayOf(canonical[idxs[0]], canonical[idxs[1]], canonical[idxs[2]])
             val ori = cols.indexOfFirst { it == 'U' || it == 'D' }
-            if (ori == -1) {
-                cornersOk = false
-                break
+            var found = -1
+            if (ori != -1) {
+                val c0 = cols[ori]
+                val c1 = cols[(ori + 1) % 3]
+                val c2 = cols[(ori + 2) % 3]
+                found = cornerRefs.indexOfFirst { it[0] == c0 && it[1] == c1 && it[2] == c2 }
             }
-            val c0 = cols[ori]
-            val c1 = cols[(ori + 1) % 3]
-            val c2 = cols[(ori + 2) % 3]
-            val found = cornerRefs.indexOfFirst { it[0] == c0 && it[1] == c1 && it[2] == c2 }
             if (found == -1 || seenCorners[found]) {
-                cornersOk = false
-                break
+                allCornersOk = false
+                faulty.addAll(idxs.toList())
+                issues.add(
+                    ValidationIssue(
+                        kind = ValidationIssueKind.INVALID_CORNER,
+                        indices = idxs.toList(),
+                        colors = idxs.map { facelets[it] }
+                    )
+                )
+            } else {
+                seenCorners[found] = true
+                cornerPerm.add(found)
+                twistSum += ori
             }
-            seenCorners[found] = true
-            cornerPerm[i] = found
-            twistSum += ori
         }
-        val cornerOrientationValid = cornersOk && (twistSum % 3 == 0)
+        val cornerOrientationValid = allCornersOk && (twistSum % 3 == 0)
+        if (allCornersOk && twistSum % 3 != 0) {
+            issues.add(ValidationIssue(ValidationIssueKind.CORNER_TWIST))
+        }
 
         // 2. Validate 12 edges & edge flip parity (sum mod 2 == 0)
-        val edgePerm = IntArray(12)
+        val edgePerm = mutableListOf<Int>()
         val seenEdges = BooleanArray(12)
         var flipSum = 0
-        var edgesOk = true
+        var allEdgesOk = true
 
         for (i in 0 until 12) {
-            val c0 = canonical[edgeFacelets[i][0]]
-            val c1 = canonical[edgeFacelets[i][1]]
+            val idxs = edgeFacelets[i]
+            val c0 = canonical[idxs[0]]
+            val c1 = canonical[idxs[1]]
             var found = -1
             var flip = 0
             for (e in 0 until 12) {
@@ -142,18 +184,32 @@ class CubeValidator {
                 }
             }
             if (found == -1 || seenEdges[found]) {
-                edgesOk = false
-                break
+                allEdgesOk = false
+                faulty.addAll(idxs.toList())
+                issues.add(
+                    ValidationIssue(
+                        kind = ValidationIssueKind.INVALID_EDGE,
+                        indices = idxs.toList(),
+                        colors = idxs.map { facelets[it] }
+                    )
+                )
+            } else {
+                seenEdges[found] = true
+                edgePerm.add(found)
+                flipSum += flip
             }
-            seenEdges[found] = true
-            edgePerm[i] = found
-            flipSum += flip
         }
-        val edgeOrientationValid = edgesOk && (flipSum % 2 == 0)
+        val edgeOrientationValid = allEdgesOk && (flipSum % 2 == 0)
+        if (allEdgesOk && flipSum % 2 != 0) {
+            issues.add(ValidationIssue(ValidationIssueKind.EDGE_FLIP))
+        }
 
-        // 3. Validate permutation parity (corner parity == edge parity)
-        val permutationParityValid = cornersOk && edgesOk &&
+        // 3. Validate global permutation parity
+        val permutationParityValid = allCornersOk && allEdgesOk &&
             parity(cornerPerm) == parity(edgePerm)
+        if (allCornersOk && allEdgesOk && !permutationParityValid) {
+            issues.add(ValidationIssue(ValidationIssueKind.PERMUTATION_PARITY))
+        }
 
         return ValidationReport(
             isValid = countsValid && centersValid && cornerOrientationValid &&
@@ -165,11 +221,14 @@ class CubeValidator {
             edgeOrientationValid = edgeOrientationValid,
             permutationParityValid = permutationParityValid,
             colorCounts = counts,
+            colorDeltas = deltas,
+            faultyIndices = faulty,
+            issues = issues,
             canonicalStateString = canonicalString
         )
     }
 
-    private fun parity(perm: IntArray): Int {
+    private fun parity(perm: List<Int>): Int {
         var inversions = 0
         for (i in perm.indices) {
             for (j in i + 1 until perm.size) {

@@ -4,7 +4,7 @@ import com.cubix.solver.domain.model.CubeColor
 import com.cubix.solver.domain.model.FaceType
 
 /**
- * Single source of truth for all thresholds, dimensions, timings, and reference colors.
+ * Single source of truth for all thresholds, dimensions, timings, neighbors, and reference colors.
  * Zero hardcoded magic values elsewhere in the codebase.
  */
 object AppConfig {
@@ -16,21 +16,45 @@ object AppConfig {
     const val TOTAL_FACELETS = 54
     const val CENTER_CELL_INDEX = 4
 
+    /** Canonical WCA / Kociemba storage order (54-char Singmaster layout) */
     val STANDARD_CAPTURE_ORDER: List<FaceType> = listOf(
         FaceType.U, FaceType.R, FaceType.F,
         FaceType.D, FaceType.L, FaceType.B
     )
 
+    /** Natural physical hand-rotation order: Front -> Right -> Back -> Left -> Top -> Bottom */
+    val GUIDED_CAPTURE_ORDER: List<FaceType> = listOf(
+        FaceType.F, FaceType.R, FaceType.B,
+        FaceType.L, FaceType.U, FaceType.D
+    )
+
+    data class FaceNeighbors(
+        val top: FaceType,
+        val bottom: FaceType,
+        val left: FaceType,
+        val right: FaceType
+    )
+
+    val FACE_NEIGHBORS: Map<FaceType, FaceNeighbors> = mapOf(
+        FaceType.F to FaceNeighbors(top = FaceType.U, bottom = FaceType.D, left = FaceType.L, right = FaceType.R),
+        FaceType.R to FaceNeighbors(top = FaceType.U, bottom = FaceType.D, left = FaceType.F, right = FaceType.B),
+        FaceType.B to FaceNeighbors(top = FaceType.U, bottom = FaceType.D, left = FaceType.R, right = FaceType.L),
+        FaceType.L to FaceNeighbors(top = FaceType.U, bottom = FaceType.D, left = FaceType.B, right = FaceType.F),
+        FaceType.U to FaceNeighbors(top = FaceType.B, bottom = FaceType.F, left = FaceType.L, right = FaceType.R),
+        FaceType.D to FaceNeighbors(top = FaceType.F, bottom = FaceType.B, left = FaceType.L, right = FaceType.R)
+    )
+
     // CameraX viewfinder & ROI color sampling parameters
     object Vision {
-        const val OVERLAY_GRID_FRACTION = 0.68f
+        const val OVERLAY_GRID_FRACTION = 0.66f
         const val CELL_ROI_FRACTION = 0.36f
         const val ROI_SAMPLE_STEPS = 5
         const val LIVE_ANALYSIS_THROTTLE_MS = 220L
-        const val WHITE_MAX_SATURATION = 0.22f
-        const val WHITE_MIN_VALUE = 0.58f
+        const val WHITE_MAX_SATURATION = 0.24f
+        const val WHITE_MIN_VALUE = 0.52f
         const val LUMINANCE_WEIGHT = 0.55f
-        const val MAX_DELTA_E_CONFIDENCE = 45.0f
+        const val CALIBRATED_LUMINANCE_WEIGHT = 0.72f
+        const val MAX_DELTA_E_CONFIDENCE = 46.0f
     }
 
     // 3D animation & playback parameters

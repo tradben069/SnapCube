@@ -1,5 +1,12 @@
 export type FaceCode = 'U' | 'R' | 'F' | 'D' | 'L' | 'B';
 
+export interface FaceNeighbors {
+  top: FaceCode;
+  bottom: FaceCode;
+  left: FaceCode;
+  right: FaceCode;
+}
+
 export interface ColorReference {
   code: FaceCode;
   hex: string;
@@ -8,20 +15,18 @@ export interface ColorReference {
   lab: readonly [number, number, number];
   /** Reference HSV [hue 0..360, sat 0..1, val 0..1] */
   hsv: readonly [number, number, number];
-  labelFr: string;
-  labelEn: string;
-  faceNameFr: string;
-  faceNameEn: string;
-  scanHintFr: string;
-  scanHintEn: string;
+  /** Exact physical neighbor center colors around this face when oriented properly */
+  neighbors: FaceNeighbors;
 }
 
 /**
  * Centralized configuration object (mirrors Android AppConfig.kt with zero magic values).
  */
 export const APP_CONFIG = {
-  /** Standard WCA / Kociemba 6-face capture sequence */
+  /** Standard WCA / Kociemba 54-char storage sequence */
   FACE_ORDER: ['U', 'R', 'F', 'D', 'L', 'B'] as readonly FaceCode[],
+  /** Natural ergonomic physical scan sequence (4 sides horizontally, then Top, then Bottom) */
+  GUIDED_SCAN_ORDER: ['F', 'R', 'B', 'L', 'U', 'D'] as readonly FaceCode[],
   FACE_COUNT: 6,
   GRID_SIZE: 3,
   FACELETS_PER_FACE: 9,
@@ -30,13 +35,13 @@ export const APP_CONFIG = {
 
   /** CameraX / WebRTC viewfinder & ROI sampling parameters */
   CAPTURE: {
-    GRID_OVERLAY_FRACTION: 0.68,
+    GRID_OVERLAY_FRACTION: 0.66,
     CELL_ROI_FRACTION: 0.36,
     SAMPLE_GRID_STEPS: 5,
     LIVE_PREVIEW_INTERVAL_MS: 220,
     MAX_DELTA_E_WARNING: 46,
-    LOW_SATURATION_WHITE_THRESHOLD: 0.22,
-    HIGH_VALUE_WHITE_THRESHOLD: 0.58,
+    LOW_SATURATION_WHITE_THRESHOLD: 0.24,
+    HIGH_VALUE_WHITE_THRESHOLD: 0.52,
   },
 
   /** Animation & solver playback parameters */
@@ -74,12 +79,7 @@ export const APP_CONFIG = {
       rgb: [248, 250, 252],
       lab: [98.2, -0.3, -1.1],
       hsv: [210, 0.02, 0.99],
-      labelFr: 'Blanc',
-      labelEn: 'White',
-      faceNameFr: 'Haut (U)',
-      faceNameEn: 'Up (U)',
-      scanHintFr: 'Centre Blanc vers la caméra · Vert en bas',
-      scanHintEn: 'White center facing camera · Green at bottom',
+      neighbors: { top: 'B', bottom: 'F', left: 'L', right: 'R' },
     },
     R: {
       code: 'R',
@@ -87,12 +87,7 @@ export const APP_CONFIG = {
       rgb: [220, 38, 38],
       lab: [48.5, 67.8, 49.4],
       hsv: [0, 0.83, 0.86],
-      labelFr: 'Rouge',
-      labelEn: 'Red',
-      faceNameFr: 'Droite (R)',
-      faceNameEn: 'Right (R)',
-      scanHintFr: 'Centre Rouge vers la caméra · Blanc en haut',
-      scanHintEn: 'Red center facing camera · White on top',
+      neighbors: { top: 'U', bottom: 'D', left: 'F', right: 'B' },
     },
     F: {
       code: 'F',
@@ -100,12 +95,7 @@ export const APP_CONFIG = {
       rgb: [22, 163, 74],
       lab: [58.7, -55.4, 38.6],
       hsv: [142, 0.86, 0.64],
-      labelFr: 'Vert',
-      labelEn: 'Green',
-      faceNameFr: 'Avant (F)',
-      faceNameEn: 'Front (F)',
-      scanHintFr: 'Centre Vert vers la caméra · Blanc en haut',
-      scanHintEn: 'Green center facing camera · White on top',
+      neighbors: { top: 'U', bottom: 'D', left: 'L', right: 'R' },
     },
     D: {
       code: 'D',
@@ -113,12 +103,7 @@ export const APP_CONFIG = {
       rgb: [250, 204, 21],
       lab: [83.6, 4.1, 82.9],
       hsv: [48, 0.92, 0.98],
-      labelFr: 'Jaune',
-      labelEn: 'Yellow',
-      faceNameFr: 'Bas (D)',
-      faceNameEn: 'Down (D)',
-      scanHintFr: 'Centre Jaune vers la caméra · Vert en haut',
-      scanHintEn: 'Yellow center facing camera · Green on top',
+      neighbors: { top: 'F', bottom: 'B', left: 'L', right: 'R' },
     },
     L: {
       code: 'L',
@@ -126,12 +111,7 @@ export const APP_CONFIG = {
       rgb: [249, 115, 22],
       lab: [64.8, 45.2, 67.3],
       hsv: [25, 0.91, 0.98],
-      labelFr: 'Orange',
-      labelEn: 'Orange',
-      faceNameFr: 'Gauche (L)',
-      faceNameEn: 'Left (L)',
-      scanHintFr: 'Centre Orange vers la caméra · Blanc en haut',
-      scanHintEn: 'Orange center facing camera · White on top',
+      neighbors: { top: 'U', bottom: 'D', left: 'B', right: 'F' },
     },
     B: {
       code: 'B',
@@ -139,12 +119,7 @@ export const APP_CONFIG = {
       rgb: [37, 99, 235],
       lab: [45.9, 22.8, -73.6],
       hsv: [221, 0.84, 0.92],
-      labelFr: 'Bleu',
-      labelEn: 'Blue',
-      faceNameFr: 'Arrière (B)',
-      faceNameEn: 'Back (B)',
-      scanHintFr: 'Centre Bleu vers la caméra · Blanc en haut',
-      scanHintEn: 'Blue center facing camera · White on top',
+      neighbors: { top: 'U', bottom: 'D', left: 'R', right: 'L' },
     },
   } as Record<FaceCode, ColorReference>,
 } as const;

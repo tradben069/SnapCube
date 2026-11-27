@@ -14,10 +14,13 @@ import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.*
@@ -25,10 +28,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -67,7 +73,6 @@ fun CameraScannerScreen(
         }
     }
 
-    // Gallery image picker using ActivityResultContracts.GetContent
     val galleryLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
@@ -82,45 +87,61 @@ fun CameraScannerScreen(
         onBitmapCaptured(bitmap)
     }
 
+    val activeFace = state.activeScanFace
+    val neighbors = AppConfig.FACE_NEIGHBORS.getValue(activeFace)
+
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.SpaceBetween
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // 6-face progress bar
+        // Visual 6-face color progress bar (zero cryptic U/R/L codes)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            AppConfig.STANDARD_CAPTURE_ORDER.forEachIndexed { idx, face ->
-                val selected = idx == state.activeScanFaceIndex
+            AppConfig.GUIDED_CAPTURE_ORDER.forEachIndexed { idx, face ->
+                val selected = idx == state.activeGuidedIndex
                 val done = face in state.capturedFaces
                 FilledTonalButton(
                     onClick = { onSelectFace(idx) },
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(vertical = 8.dp),
+                    modifier = Modifier.weight(1f).height(42.dp),
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
                     colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = when {
-                            selected -> MaterialTheme.colorScheme.primary
-                            done -> MaterialTheme.colorScheme.secondaryContainer
-                            else -> MaterialTheme.colorScheme.surfaceVariant
-                        },
-                        contentColor = if (selected) Color.White else MaterialTheme.colorScheme.onSurface
+                        containerColor = if (selected) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.surfaceVariant
                     )
                 ) {
-                    Text(text = face.code.toString())
+                    Box(
+                        modifier = Modifier
+                            .size(18.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(face.defaultColor.composeColor)
+                            .border(1.dp, Color.Black.copy(alpha = 0.35f), RoundedCornerShape(4.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (done) {
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = null,
+                                tint = if (face.defaultColor.faceCode == 'U' || face.defaultColor.faceCode == 'D')
+                                    Color.Black else Color.White,
+                                modifier = Modifier.size(12.dp)
+                            )
+                        }
+                    }
                 }
             }
         }
 
-        // CameraX Preview with 3x3 calibration grid overlay
+        // CameraX Preview with Visual Cube Watermark + 4 Neighbor Edge Bars + 3x3 Grid
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
-                .padding(vertical = 12.dp)
                 .clip(RoundedCornerShape(20.dp))
+                .background(Color(0xFF090D16))
         ) {
             if (hasCameraPermission) {
                 AndroidView(
@@ -159,70 +180,152 @@ fun CameraScannerScreen(
                 }
             }
 
-            // 3x3 Viewfinder Overlay Grid driven by AppConfig.Vision.OVERLAY_GRID_FRACTION
+            // 3x3 Grid + 4 Colored Neighbor Edge Strips + Translucent Center Target
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val side = minOf(size.width, size.height) * AppConfig.Vision.OVERLAY_GRID_FRACTION
                 val left = (size.width - side) / 2f
                 val top = (size.height - side) / 2f
                 val step = side / AppConfig.GRID_SIZE
 
+                // 4 neighbor color guide bars around the grid
+                val barThickness = 14f
+                val barGap = 18f
+                drawRoundRect(
+                    color = neighbors.top.defaultColor.composeColor,
+                    topLeft = Offset(left + side * 0.2f, (top - barGap - barThickness).coerceAtLeast(8f)),
+                    size = Size(side * 0.6f, barThickness),
+                    cornerRadius = CornerRadius(8f, 8f)
+                )
+                drawRoundRect(
+                    color = neighbors.bottom.defaultColor.composeColor,
+                    topLeft = Offset(left + side * 0.2f, top + side + barGap),
+                    size = Size(side * 0.6f, barThickness),
+                    cornerRadius = CornerRadius(8f, 8f)
+                )
+                drawRoundRect(
+                    color = neighbors.left.defaultColor.composeColor,
+                    topLeft = Offset((left - barGap - barThickness).coerceAtLeast(8f), top + side * 0.2f),
+                    size = Size(barThickness, side * 0.6f),
+                    cornerRadius = CornerRadius(8f, 8f)
+                )
+                drawRoundRect(
+                    color = neighbors.right.defaultColor.composeColor,
+                    topLeft = Offset(left + side + barGap, top + side * 0.2f),
+                    size = Size(barThickness, side * 0.6f),
+                    cornerRadius = CornerRadius(8f, 8f)
+                )
+
+                // Translucent center square watermark matching target face color
+                drawRoundRect(
+                    color = activeFace.defaultColor.composeColor.copy(alpha = 0.52f),
+                    topLeft = Offset(left + step + step * 0.15f, top + step + step * 0.15f),
+                    size = Size(step * 0.7f, step * 0.7f),
+                    cornerRadius = CornerRadius(12f, 12f)
+                )
+
                 for (i in 0..AppConfig.GRID_SIZE) {
                     drawLine(
-                        color = Color.White.copy(alpha = 0.9f),
+                        color = Color.White.copy(alpha = 0.92f),
                         start = Offset(left + i * step, top),
                         end = Offset(left + i * step, top + side),
                         strokeWidth = 4f
                     )
                     drawLine(
-                        color = Color.White.copy(alpha = 0.9f),
+                        color = Color.White.copy(alpha = 0.92f),
                         start = Offset(left, top + i * step),
                         end = Offset(left + side, top + i * step),
                         strokeWidth = 4f
                     )
                 }
             }
+
+            // Visual Isometric 3D Cube Watermark in top-end corner
+            Surface(
+                color = Color(0xAA0B0E14),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(10.dp)
+            ) {
+                IsometricCubeWatermark(
+                    activeFace = activeFace,
+                    alpha = 0.92f,
+                    modifier = Modifier.padding(6.dp).size(54.dp)
+                )
+            }
         }
 
-        // One-handed thumb-zone primary controls
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // Physical Hand-Rotation Coaching Card
+        Surface(
+            tonalElevation = 2.dp,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                IsometricCubeWatermark(activeFace = activeFace, modifier = Modifier.size(44.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = activeFace.title(state.language),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = activeFace.coachHint(state.language),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
+        // Thumb-zone Capture, Gallery & Demo Controls
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Button(
                     onClick = { previewViewRef?.bitmap?.let(onBitmapCaptured) },
-                    modifier = Modifier.weight(1f).height(50.dp)
+                    modifier = Modifier.weight(1f).height(48.dp)
                 ) {
                     Icon(Icons.Default.CameraAlt, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.capture_face))
                 }
                 OutlinedButton(
                     onClick = { galleryLauncher.launch("image/*") },
-                    modifier = Modifier.weight(1f).height(50.dp)
+                    modifier = Modifier.weight(0.75f).height(48.dp)
                 ) {
                     Icon(Icons.Default.PhotoLibrary, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.import_gallery))
                 }
             }
 
-            // Deliverable #6: Instant Demo Mode button on home screen
-            FilledTonalButton(
-                onClick = onLaunchDemo,
-                modifier = Modifier.fillMaxWidth().height(48.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Icon(Icons.Default.Shuffle, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.demo_mode_cta))
-            }
-
-            if (state.capturedFaces.size == AppConfig.FACE_COUNT) {
-                Button(
-                    onClick = onProceedToValidation,
-                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                FilledTonalButton(
+                    onClick = onLaunchDemo,
+                    modifier = Modifier.weight(1f).height(44.dp)
                 ) {
-                    Text(stringResource(R.string.tab_validation))
+                    Icon(Icons.Default.Shuffle, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.demo_mode_cta), maxLines = 1)
+                }
+
+                if (state.capturedFaces.size == AppConfig.FACE_COUNT) {
+                    Button(
+                        onClick = onProceedToValidation,
+                        modifier = Modifier.height(44.dp)
+                    ) {
+                        Text(stringResource(R.string.tab_validation))
+                    }
                 }
             }
         }
