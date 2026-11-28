@@ -1,11 +1,66 @@
 <resources>
     <string name="app_name">Cubix Solver</string>
-    <string name="login_title">Bienvenue sur Cubix Solver</string>
-    <string name="login_subtitle">Connectez-vous pour enregistrer vos préférences ou continuez en mode invité.</string>
-    <string name="login_name_label">Votre nom ou e-mail</string>
-    <string name="login_cta">Se connecter</string>
-    <string name="login_guest">Continuer en invité</string>
-    <string name="sign_out">Déconnexion</string>
+
+    <!-- Sélection de la langue au premier lancement (sans friction) -->
+    <string name="onboarding_title">Choisissez votre langue</string>
+    <string name="onboarding_subtitle">Nous avons présélectionné la langue de votre appareil si elle est supportée. Vous pourrez la changer dans les paramètres.</string>
+    <string name="onboarding_detected_badge">Détectée automatiquement</string>
+    <string name="onboarding_continue">Continuer</string>
+
+    <!-- Barre supérieure & Statut Freemium Hybride -->
+    <string name="go_pro_button">Passer Pro</string>
+    <string name="pro_active_badge">Pro</string>
+    <string name="pro_status_active">Version Pro perpétuelle activée</string>
+    <string name="pro_status_free">Version Gratuite (avec pub)</string>
+    <string name="pro_session_unlocked">Fonctions Pro débloquées pour cette session</string>
+
+    <!-- Modal non bloquant Version Pro (pro_version_lifetime) -->
+    <string name="pro_modal_title">Passez à Cubix Pro</string>
+    <string name="pro_modal_subtitle">Un seul achat à vie sur Google Play pour supprimer toutes les publicités et débloquer tous les outils Pro.</string>
+    <string name="pro_locked_speed">Fonction Pro · Vitesse ultra-rapide (jusqu\'à 3.0×)</string>
+    <string name="pro_locked_patterns">Fonction Pro · Motifs 3D spéciaux</string>
+    <string name="pro_locked_themes">Fonction Pro · Thèmes visuels avancés</string>
+    <string name="pro_benefit_no_ads">Zéro publicité (bannière, interstitiel et vidéo désactivés)</string>
+    <string name="pro_benefit_speed">Vitesse d\'animation 3D ultra-rapide (jusqu\'à 3.0×)</string>
+    <string name="pro_benefit_patterns">Motifs 3D spéciaux : Damier, Cube-in-Cube, Superflip et Croix</string>
+    <string name="pro_benefit_themes">Thèmes avancés et synchronisation automatique Google Play</string>
+    <string name="pro_one_time_tag">Achat unique à vie · Sans abonnement</string>
+    <string name="pro_cta_unlock_price">Débloquer Pro à vie · %1$s</string>
+    <string name="pro_cta_unlock_generic">Débloquer Pro à vie</string>
+    <string name="pro_watch_video_cta">Regarder une vidéo · 1 session offerte</string>
+    <string name="pro_watch_video_hint">Essayez la vitesse 3.0× et les motifs 3D gratuitement pour cette session.</string>
+    <string name="pro_rewarded_unavailable">Vidéo en cours de chargement. Réessayez dans quelques secondes.</string>
+    <string name="pro_restore_button">Restaurer les achats</string>
+    <string name="pro_restore_success">Votre achat Pro à vie a bien été restauré !</string>
+    <string name="pro_purchase_success">Bienvenue dans Cubix Pro ! Toutes les pubs sont désactivées.</string>
+    <string name="pro_err_store">Google Play Billing est indisponible. Vérifiez votre connexion.</string>
+    <string name="pro_err_product">Le produit pro_version_lifetime n\'est pas encore disponible sur Google Play.</string>
+    <string name="pro_err_purchase">L\'achat n\'a pas pu être finalisé. Veuillez réessayer.</string>
+    <string name="pro_err_restore_empty">Aucun achat Pro trouvé sur ce compte Google Play.</string>
+    <string name="pro_err_restore_failed">Impossible de restaurer vos achats pour le moment.</string>
+    <string name="pro_legal_one_time">Paiement unique non consommable traité par Google Play. Aucun renouvellement automatique.</string>
+    <string name="legal_privacy_policy">Politique de confidentialité</string>
+    <string name="legal_terms_of_use">Conditions d\'utilisation</string>
+
+    <!-- Motifs Pro & Vitesse -->
+    <string name="pro_patterns_title">Motifs 3D Pro</string>
+    <string name="pattern_checkerboard">Damier</string>
+    <string name="pattern_cube_in_cube">Cube-in-Cube</string>
+    <string name="pattern_superflip">Superflip</string>
+    <string name="pattern_cross">Croix 6 faces</string>
+    <string name="speed_pro_locked">Vitesse &gt; 1.5× réservée Pro (ou 1 vidéo récompensée)</string>
+
+    <!-- Paramètres -->
+    <string name="settings_title">Paramètres</string>
+    <string name="settings_back">Retour</string>
+    <string name="settings_pro_section">Version Pro &amp; Achats</string>
+    <string name="settings_preferences_section">Préférences</string>
+    <string name="settings_language">Langue de l\'interface</string>
+    <string name="settings_theme">Thème sombre</string>
+    <string name="settings_legal_section">Mentions légales</string>
+    <string name="settings_close">Fermer</string>
+
+    <!-- Navigation & Solveur -->
     <string name="tab_scanner">Scanner</string>
     <string name="tab_validation">Ajuster</string>
     <string name="tab_player">Solution 3D</string>

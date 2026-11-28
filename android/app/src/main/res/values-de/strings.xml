@@ -1,11 +1,60 @@
 <resources>
     <string name="app_name">Cubix Solver</string>
-    <string name="login_title">Willkommen bei Cubix Solver</string>
-    <string name="login_subtitle">Melde dich an, um Sprache und Design zu speichern, oder starte als Gast.</string>
-    <string name="login_name_label">Name oder E-Mail</string>
-    <string name="login_cta">Anmelden</string>
-    <string name="login_guest">Als Gast fortfahren</string>
-    <string name="sign_out">Abmelden</string>
+
+    <string name="onboarding_title">Wähle deine Sprache</string>
+    <string name="onboarding_subtitle">Die Sprache deines Geräts wurde vorausgewählt, sofern unterstützt. Du kannst sie jederzeit in den Einstellungen ändern.</string>
+    <string name="onboarding_detected_badge">Automatisch erkannt</string>
+    <string name="onboarding_continue">Weiter</string>
+
+    <string name="go_pro_button">Pro holen</string>
+    <string name="pro_active_badge">Pro</string>
+    <string name="pro_status_active">Lebenslange Pro-Version aktiv</string>
+    <string name="pro_status_free">Gratis-Version (mit Werbung)</string>
+    <string name="pro_session_unlocked">Pro-Funktionen für diese Sitzung freigeschaltet</string>
+
+    <string name="pro_modal_title">Auf Cubix Pro upgraden</string>
+    <string name="pro_modal_subtitle">Einmaliger Kauf auf Lebenszeit über Google Play. Entferne dauerhaft alle Anzeigen und schalte alle Pro-Tools frei.</string>
+    <string name="pro_locked_speed">Pro-Funktion · Ultraschnelles Tempo (bis 3.0×)</string>
+    <string name="pro_locked_patterns">Pro-Funktion · Spezielle 3D-Muster</string>
+    <string name="pro_locked_themes">Pro-Funktion · Premium-Themes</string>
+    <string name="pro_benefit_no_ads">Keine Werbung (Banner, Interstitial &amp; Video dauerhaft deaktiviert)</string>
+    <string name="pro_benefit_speed">Ultraschnelles 3D-Animationstempo (bis 3.0×)</string>
+    <string name="pro_benefit_patterns">Spezielle 3D-Muster: Schachbrett, Würfel-im-Würfel, Superflip &amp; Kreuz</string>
+    <string name="pro_benefit_themes">Premium-Themes &amp; automatische Google-Play-Synchronisation</string>
+    <string name="pro_one_time_tag">Einmalzahlung auf Lebenszeit · Kein Abo</string>
+    <string name="pro_cta_unlock_price">Pro lebenslang freischalten · %1$s</string>
+    <string name="pro_cta_unlock_generic">Pro lebenslang freischalten</string>
+    <string name="pro_watch_video_cta">Video ansehen · 1 Sitzung freischalten</string>
+    <string name="pro_watch_video_hint">Teste Tempo 3.0× und 3D-Muster kostenlos für diese Sitzung.</string>
+    <string name="pro_rewarded_unavailable">Video wird geladen. Bitte in wenigen Sekunden erneut versuchen.</string>
+    <string name="pro_restore_button">Käufe wiederherstellen</string>
+    <string name="pro_restore_success">Dein lebenslanger Pro-Kauf wurde wiederhergestellt!</string>
+    <string name="pro_purchase_success">Willkommen bei Cubix Pro! Alle Anzeigen sind deaktiviert.</string>
+    <string name="pro_err_store">Google Play Billing ist nicht verfügbar. Prüfe deine Verbindung.</string>
+    <string name="pro_err_product">Das Produkt pro_version_lifetime ist bei Google Play noch nicht bereit.</string>
+    <string name="pro_err_purchase">Kauf konnte nicht abgeschlossen werden. Bitte erneut versuchen.</string>
+    <string name="pro_err_restore_empty">Für dieses Google-Play-Konto wurde kein Pro-Kauf gefunden.</string>
+    <string name="pro_err_restore_failed">Käufe konnten derzeit nicht wiederhergestellt werden.</string>
+    <string name="pro_legal_one_time">Einmaliger, nicht verbrauchbarer Kauf über Google Play. Keine wiederkehrenden Gebühren.</string>
+    <string name="legal_privacy_policy">Datenschutzerklärung</string>
+    <string name="legal_terms_of_use">Nutzungsbedingungen</string>
+
+    <string name="pro_patterns_title">Pro 3D-Muster</string>
+    <string name="pattern_checkerboard">Schachbrett</string>
+    <string name="pattern_cube_in_cube">Würfel-im-Würfel</string>
+    <string name="pattern_superflip">Superflip</string>
+    <string name="pattern_cross">6-Seiten-Kreuz</string>
+    <string name="speed_pro_locked">Tempo &gt; 1.5× nur mit Pro (oder 1 Belohnungsvideo)</string>
+
+    <string name="settings_title">Einstellungen</string>
+    <string name="settings_back">Zurück</string>
+    <string name="settings_pro_section">Pro-Version &amp; Käufe</string>
+    <string name="settings_preferences_section">Präferenzen</string>
+    <string name="settings_language">Sprache der Oberfläche</string>
+    <string name="settings_theme">Dunkles Design</string>
+    <string name="settings_legal_section">Rechtliches</string>
+    <string name="settings_close">Schließen</string>
+
     <string name="tab_scanner">Scanner</string>
     <string name="tab_validation">Prüfen</string>
     <string name="tab_player">3D-Löser</string>

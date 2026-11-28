@@ -51,13 +51,35 @@ include(":app")
     path: 'app/build.gradle.kts',
     category: 'gradle',
     language: 'kotlin',
-    summaryFr: 'Dépendances CameraX, Jetpack Compose Material 3, Coroutines et ViewModel',
-    summaryEn: 'App dependencies: CameraX, Jetpack Compose Material 3, Coroutines, ViewModel',
-    content: `plugins {
+    summaryFr: 'Dépendances CameraX, Compose M3, DataStore, Google Play Billing (billing-ktx) et Google AdMob (IDs test en debug, BuildConfig en release)',
+    summaryEn: 'Dependencies: CameraX, Compose M3, DataStore, Google Play Billing (billing-ktx) & Google AdMob (official test IDs in debug, BuildConfig in release)',
+    content: `import java.util.Properties
+
+plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+val localProps = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) {
+        file.inputStream().use { load(it) }
+    }
+}
+
+fun resolveBuildConfig(key: String, fallback: String = ""): String {
+    val value = localProps.getProperty(key)?.takeIf { it.isNotBlank() }
+        ?: System.getenv(key)?.takeIf { it.isNotBlank() }
+        ?: fallback
+    return value.replace("\\\\", "\\\\\\\\").replace("\\"", "\\\\\\"")
+}
+
+// Official Google AdMob test IDs (used strictly in debug builds)
+val testAdMobAppId = "ca-app-pub-3940256099942544~3347511713"
+val testAdMobBannerId = "ca-app-pub-3940256099942544/6300978111"
+val testAdMobInterstitialId = "ca-app-pub-3940256099942544/1033173712"
+val testAdMobRewardedId = "ca-app-pub-3940256099942544/5224354917"
 
 android {
     namespace = "com.cubix.solver"
@@ -67,17 +89,52 @@ android {
         applicationId = "com.cubix.solver"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 4
+        versionName = "1.3.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        buildConfigField(
+            "String",
+            "PRIVACY_POLICY_URL",
+            "\\"\${resolveBuildConfig("PRIVACY_POLICY_URL", "https://cubixstudio.app/privacy")}\\""
+        )
+        buildConfigField(
+            "String",
+            "TERMS_OF_SERVICE_URL",
+            "\\"\${resolveBuildConfig("TERMS_OF_SERVICE_URL", "https://cubixstudio.app/terms")}\\""
+        )
     }
 
     buildTypes {
+        debug {
+            // Strictly official Google AdMob test IDs in debug builds
+            manifestPlaceholders["ADMOB_APP_ID"] = testAdMobAppId
+            buildConfigField("String", "ADMOB_BANNER_ID", "\\"\$testAdMobBannerId\\"")
+            buildConfigField("String", "ADMOB_INTERSTITIAL_ID", "\\"\$testAdMobInterstitialId\\"")
+            buildConfigField("String", "ADMOB_REWARDED_ID", "\\"\$testAdMobRewardedId\\"")
+        }
         release {
             isMinifyEnabled = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
+            )
+            // Production AdMob IDs injected from local.properties / CI environment variables
+            manifestPlaceholders["ADMOB_APP_ID"] = resolveBuildConfig("ADMOB_APP_ID", testAdMobAppId)
+            buildConfigField(
+                "String",
+                "ADMOB_BANNER_ID",
+                "\\"\${resolveBuildConfig("ADMOB_BANNER_ID")}\\""
+            )
+            buildConfigField(
+                "String",
+                "ADMOB_INTERSTITIAL_ID",
+                "\\"\${resolveBuildConfig("ADMOB_INTERSTITIAL_ID")}\\""
+            )
+            buildConfigField(
+                "String",
+                "ADMOB_REWARDED_ID",
+                "\\"\${resolveBuildConfig("ADMOB_REWARDED_ID")}\\""
             )
         }
     }
@@ -93,6 +150,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
@@ -106,6 +164,9 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
 
+    // Jetpack DataStore Preferences (first-launch language onboarding, Pro cache & ad caps)
+    implementation("androidx.datastore:datastore-preferences:1.1.1")
+
     // Jetpack Compose Material 3 & Android Material theme support
     implementation("com.google.android.material:material:1.12.0")
     implementation("androidx.compose.ui:ui")
@@ -114,12 +175,18 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
 
+    // Google Play Billing (one-time non-consumable pro_version_lifetime)
+    implementation("com.android.billingclient:billing-ktx:7.1.1")
+
+    // Google Mobile Ads (AdMob: Adaptive Banner, Interstitial, Rewarded — gated on !isProUser)
+    implementation("com.google.android.gms:play-services-ads:23.6.0")
+
     // CameraX (Live Preview + ImageCapture + ImageAnalysis)
     val cameraxVersion = "1.4.0"
-    implementation("androidx.camera:camera-core:$cameraxVersion")
-    implementation("androidx.camera:camera-camera2:$cameraxVersion")
-    implementation("androidx.camera:camera-lifecycle:$cameraxVersion")
-    implementation("androidx.camera:camera-view:$cameraxVersion")
+    implementation("androidx.camera:camera-core:\$cameraxVersion")
+    implementation("androidx.camera:camera-camera2:\$cameraxVersion")
+    implementation("androidx.camera:camera-lifecycle:\$cameraxVersion")
+    implementation("androidx.camera:camera-view:\$cameraxVersion")
 
     // Kotlin Coroutines
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
@@ -145,10 +212,14 @@ android.nonTransitiveRClass=true
     path: 'app/proguard-rules.pro',
     category: 'gradle',
     language: 'kotlin',
-    summaryFr: 'Règles ProGuard / R8 pour la compilation release',
-    summaryEn: 'ProGuard / R8 rules for release APK builds',
-    content: `# Keep OpenGL ES renderer entry points and Compose models
+    summaryFr: 'Règles ProGuard / R8 pour OpenGL ES, Google Play Billing et AdMob',
+    summaryEn: 'ProGuard / R8 rules for OpenGL ES, Google Play Billing & AdMob',
+    content: `# Keep OpenGL ES renderer entry points
 -keepclassmembers class com.cubix.solver.ui.gl.** { *; }
+
+# Keep Google Play Billing & AdMob classes
+-keep class com.android.billingclient.** { *; }
+-keep class com.google.android.gms.ads.** { *; }
 `,
   },
   {
@@ -209,8 +280,8 @@ jobs:
     path: 'app/src/main/AndroidManifest.xml',
     category: 'config',
     language: 'xml',
-    summaryFr: 'Permissions Caméra, Stockage/Galerie, support RTL natif et déclaration OpenGL ES 2.0',
-    summaryEn: 'Camera & Gallery permissions, native RTL support, and OpenGL ES 2.0 feature declaration',
+    summaryFr: 'Permissions Caméra/Réseau, AdMob APPLICATION_ID via manifestPlaceholders, RTL natif et OpenGL ES 2.0',
+    summaryEn: 'Camera/Network permissions, AdMob APPLICATION_ID placeholder, native RTL support & OpenGL ES 2.0',
     content: `<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
@@ -221,6 +292,8 @@ jobs:
         android:glEsVersion="0x00020000"
         android:required="true" />
 
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
     <uses-permission
@@ -228,10 +301,16 @@ jobs:
         android:maxSdkVersion="32" />
 
     <application
+        android:name=".CubixApplication"
         android:allowBackup="true"
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.Material3.DayNight.NoActionBar">
+
+        <!-- Google AdMob App ID injected cleanly by Gradle (official test ID in debug, BuildConfig in release) -->
+        <meta-data
+            android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="\${ADMOB_APP_ID}" />
 
         <activity
             android:name=".MainActivity"
@@ -470,6 +549,14 @@ object AppConfig {
     )
 
     val GL_CORE_COLOR = floatArrayOf(0.08f, 0.10f, 0.13f, 1f)
+
+    // Hybrid Freemium Monetization (Google Play Billing one-time lifetime + AdMob caps)
+    object Monetization {
+        const val PRO_PRODUCT_ID = "pro_version_lifetime"
+        const val FREE_MAX_SPEED_MULTIPLIER = 1.5f
+        const val INTERSTITIAL_MIN_SOLVES = 3
+        const val INTERSTITIAL_MIN_INTERVAL_MS = 180_000L // 3 minutes
+    }
 }
 `,
   },
@@ -492,7 +579,16 @@ enum class AppLanguage(val tag: String, val nativeName: String, val isRtl: Boole
 
     companion object {
         fun fromTag(tag: String?): AppLanguage =
-            entries.firstOrNull { it.tag == tag } ?: FR
+            entries.firstOrNull { it.tag.equals(tag, ignoreCase = true) } ?: EN
+
+        /**
+         * Resolves Android system language tag (e.g., "fr-FR", "ar-EG") to a supported language,
+         * defaulting strictly to English ('en') when unsupported.
+         */
+        fun fromSystemTag(rawTag: String?): AppLanguage {
+            val base = rawTag?.lowercase()?.substringBefore('-')?.substringBefore('_')
+            return entries.firstOrNull { it.tag == base } ?: EN
+        }
     }
 }
 
@@ -846,11 +942,35 @@ enum class CaptureMethod {
     THREE_FACES
 }
 
+enum class BillingErrorKind {
+    STORE_UNAVAILABLE,
+    PRODUCT_NOT_FOUND,
+    PURCHASE_FAILED,
+    RESTORE_EMPTY,
+    RESTORE_FAILED
+}
+
+enum class ProFeatureReason {
+    GENERAL,
+    FAST_SPEED,
+    SPECIAL_PATTERNS,
+    PREMIUM_THEMES
+}
+
+enum class ProPattern(val notation: String) {
+    CHECKERBOARD("U2 D2 R2 L2 F2 B2"),
+    CUBE_IN_CUBE("F L F U' R U F2 L2 U' L' B D' B' L2 U"),
+    SUPERFLIP("U R2 F B R B2 R U2 L B2 R U' D' R2 F R' L B2 U2 F2"),
+    CROSS("U F B' L2 U2 L2 F' B U2 L2 U")
+}
+
 enum class AppScreen {
-    LOGIN,
+    SPLASH,
+    LANGUAGE_ONBOARDING,
     SCANNER,
     VALIDATION,
-    PLAYER
+    PLAYER,
+    SETTINGS
 }
 `,
   },
@@ -2112,6 +2232,7 @@ import com.cubix.solver.config.AppConfig
 import com.cubix.solver.domain.model.CubeColor
 import com.cubix.solver.domain.model.CubeMove
 import com.cubix.solver.domain.model.FaceType
+import com.cubix.solver.domain.model.ProPattern
 import com.cubix.solver.domain.model.TurnDirection
 import kotlin.random.Random
 
@@ -2262,6 +2383,23 @@ class CubeSolver {
         val initialColors = state.map { CubeColor.fromChar(it) }
         val solutionMoves = optimizeMoves(scramble.reversed().map { it.inverse() })
         return buildPlan(initialColors, solutionMoves, scramble)
+    }
+
+    /**
+     * Builds an animated 3D plan starting from a solved cube into an iconic Pro pattern.
+     */
+    fun createPatternPlan(pattern: ProPattern): SolutionPlan {
+        val solvedColors = CubeValidator.SOLVED_STATE.map { CubeColor.fromChar(it) }
+        val moves = pattern.alg.trim().split(Regex("\\\\s+")).mapNotNull { token ->
+            val face = FaceType.entries.firstOrNull { it.code == token.firstOrNull() } ?: return@mapNotNull null
+            val dir = when (token.drop(1)) {
+                "'" -> TurnDirection.CCW
+                "2" -> TurnDirection.DOUBLE
+                else -> TurnDirection.CW
+            }
+            CubeMove(face, dir)
+        }
+        return buildPlan(solvedColors, moves, moves)
     }
 
     /**
@@ -2534,6 +2672,27 @@ class CubeSolver {
         TurnDirection.CCW -> 3
     }
 
+    /**
+     * Builds an animated 3D plan starting from a solved cube into a Pro special pattern
+     * (Checkerboard, Cube-in-Cube, Superflip, or 6-Face Cross).
+     */
+    fun createSpecialPatternPlan(pattern: com.cubix.solver.domain.model.ProPattern): SolutionPlan {
+        val solved = List(AppConfig.TOTAL_FACELETS) {
+            AppConfig.STANDARD_CAPTURE_ORDER[it / 9].defaultColor
+        }
+        val moves = pattern.notation.trim().split(Regex("\\\\s+")).mapNotNull { token ->
+            if (token.isEmpty()) return@mapNotNull null
+            val face = FaceType.entries.firstOrNull { it.code == token[0] } ?: return@mapNotNull null
+            val dir = when {
+                token.endsWith("'") -> TurnDirection.CCW
+                token.endsWith("2") -> TurnDirection.DOUBLE
+                else -> TurnDirection.CW
+            }
+            CubeMove(face, dir)
+        }
+        return buildPlan(solved, moves, moves)
+    }
+
     private fun buildPlan(
         initial: List<CubeColor>,
         moves: List<CubeMove>,
@@ -2554,16 +2713,71 @@ class CubeSolver {
     path: 'app/src/main/res/values/strings.xml',
     category: 'resources',
     language: 'xml',
-    summaryFr: 'Ressources textuelles anglaises standard (values/strings.xml)',
-    summaryEn: 'Standard English Android string resources (values/strings.xml)',
+    summaryFr: 'Ressources textuelles anglaises complètes (onboarding sans friction, Version Pro, AdMob, paramètres)',
+    summaryEn: 'Complete English Android string resources (frictionless onboarding, Pro modal, AdMob & Settings)',
     content: `<resources>
     <string name="app_name">Cubix Solver</string>
-    <string name="login_title">Welcome to Cubix Solver</string>
-    <string name="login_subtitle">Sign in to keep your language and preferences, or continue as a guest.</string>
-    <string name="login_name_label">Your name or email</string>
-    <string name="login_cta">Sign In</string>
-    <string name="login_guest">Continue as Guest</string>
-    <string name="sign_out">Sign Out</string>
+
+    <!-- First-launch Language Onboarding (frictionless — no login wall) -->
+    <string name="onboarding_title">Choose your language</string>
+    <string name="onboarding_subtitle">We pre-selected your device language if supported (otherwise English). You can change it anytime in Settings.</string>
+    <string name="onboarding_detected_badge">Detected automatically</string>
+    <string name="onboarding_continue">Continue</string>
+
+    <!-- Top Bar & Hybrid Freemium Pro Status -->
+    <string name="go_pro_button">Go Pro</string>
+    <string name="pro_active_badge">Pro</string>
+    <string name="pro_status_active">Pro Version active (lifetime)</string>
+    <string name="pro_status_free">Free Version (ad-supported)</string>
+    <string name="pro_session_unlocked">Pro features unlocked for this session</string>
+
+    <!-- Non-blocking On-Demand Pro Version Modal (pro_version_lifetime) -->
+    <string name="pro_modal_title">Upgrade to Cubix Pro</string>
+    <string name="pro_modal_subtitle">One-time lifetime unlock on Google Play. Permanently remove all ads and unlock every Pro tool.</string>
+    <string name="pro_locked_speed">Pro Feature · Ultra-fast speed (up to 3.0×)</string>
+    <string name="pro_locked_patterns">Pro Feature · Special 3D Cube Patterns</string>
+    <string name="pro_locked_themes">Pro Feature · Premium Visual Themes</string>
+    <string name="pro_benefit_no_ads">Zero ads (banner, interstitial &amp; video permanently disabled)</string>
+    <string name="pro_benefit_speed">Ultra-fast 3D solver animation speed (up to 3.0×)</string>
+    <string name="pro_benefit_patterns">Special 3D patterns: Checkerboard, Cube-in-Cube, Superflip &amp; Cross</string>
+    <string name="pro_benefit_themes">Premium themes &amp; automatic Google Play sync across devices</string>
+    <string name="pro_one_time_tag">One-time lifetime purchase · No subscription</string>
+    <string name="pro_cta_unlock_price">Unlock Pro Lifetime · %1$s</string>
+    <string name="pro_cta_unlock_generic">Unlock Pro Lifetime</string>
+    <string name="pro_watch_video_cta">Watch a video · Unlock for 1 session</string>
+    <string name="pro_watch_video_hint">Try ultra-fast speed &amp; special 3D patterns free for this session.</string>
+    <string name="pro_rewarded_unavailable">Rewarded video is loading. Try again in a few seconds.</string>
+    <string name="pro_restore_button">Restore Purchases</string>
+    <string name="pro_restore_success">Your Pro lifetime purchase has been restored!</string>
+    <string name="pro_purchase_success">Welcome to Cubix Pro! All ads are permanently removed.</string>
+    <string name="pro_err_store">Google Play Billing is unavailable. Check your connection and retry.</string>
+    <string name="pro_err_product">Product pro_version_lifetime is not ready yet on Google Play.</string>
+    <string name="pro_err_purchase">Purchase could not be completed. Please try again.</string>
+    <string name="pro_err_restore_empty">No Pro purchase found on this Google Play account.</string>
+    <string name="pro_err_restore_failed">Unable to restore purchases right now.</string>
+    <string name="pro_legal_one_time">One-time non-consumable purchase processed securely by Google Play. No recurring charges or auto-renewal.</string>
+    <string name="legal_privacy_policy">Privacy Policy</string>
+    <string name="legal_terms_of_use">Terms of Use</string>
+
+    <!-- Pro Patterns & Speed Gate -->
+    <string name="pro_patterns_title">Pro 3D Patterns</string>
+    <string name="pattern_checkerboard">Checkerboard</string>
+    <string name="pattern_cube_in_cube">Cube-in-Cube</string>
+    <string name="pattern_superflip">Superflip</string>
+    <string name="pattern_cross">6-Face Cross</string>
+    <string name="speed_pro_locked">Speed &gt; 1.5× requires Pro (or 1 rewarded video)</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_back">Back</string>
+    <string name="settings_pro_section">Pro Version &amp; Purchases</string>
+    <string name="settings_preferences_section">Preferences</string>
+    <string name="settings_language">Interface language</string>
+    <string name="settings_theme">Dark theme</string>
+    <string name="settings_legal_section">Legal</string>
+    <string name="settings_close">Close</string>
+
+    <!-- Main App Tabs & Solver -->
     <string name="tab_scanner">Scanner</string>
     <string name="tab_validation">Adjust</string>
     <string name="tab_player">3D Solve</string>
@@ -2599,16 +2813,71 @@ class CubeSolver {
     path: 'app/src/main/res/values-fr/strings.xml',
     category: 'resources',
     language: 'xml',
-    summaryFr: 'Ressources textuelles françaises (values-fr/strings.xml)',
-    summaryEn: 'French Android string resources (values-fr/strings.xml)',
+    summaryFr: 'Ressources textuelles françaises complètes (onboarding sans friction, Version Pro, AdMob, paramètres)',
+    summaryEn: 'Complete French Android string resources (frictionless onboarding, Pro modal, AdMob & Settings)',
     content: `<resources>
     <string name="app_name">Cubix Solver</string>
-    <string name="login_title">Bienvenue sur Cubix Solver</string>
-    <string name="login_subtitle">Connectez-vous pour enregistrer vos préférences ou continuez en mode invité.</string>
-    <string name="login_name_label">Votre nom ou e-mail</string>
-    <string name="login_cta">Se connecter</string>
-    <string name="login_guest">Continuer en invité</string>
-    <string name="sign_out">Déconnexion</string>
+
+    <!-- Sélection de la langue au premier lancement (sans friction) -->
+    <string name="onboarding_title">Choisissez votre langue</string>
+    <string name="onboarding_subtitle">Nous avons présélectionné la langue de votre appareil si elle est supportée. Vous pourrez la changer dans les paramètres.</string>
+    <string name="onboarding_detected_badge">Détectée automatiquement</string>
+    <string name="onboarding_continue">Continuer</string>
+
+    <!-- Barre supérieure & Statut Freemium Hybride -->
+    <string name="go_pro_button">Passer Pro</string>
+    <string name="pro_active_badge">Pro</string>
+    <string name="pro_status_active">Version Pro perpétuelle activée</string>
+    <string name="pro_status_free">Version Gratuite (avec pub)</string>
+    <string name="pro_session_unlocked">Fonctions Pro débloquées pour cette session</string>
+
+    <!-- Modal non bloquant Version Pro (pro_version_lifetime) -->
+    <string name="pro_modal_title">Passez à Cubix Pro</string>
+    <string name="pro_modal_subtitle">Un seul achat à vie sur Google Play pour supprimer toutes les publicités et débloquer tous les outils Pro.</string>
+    <string name="pro_locked_speed">Fonction Pro · Vitesse ultra-rapide (jusqu\\'à 3.0×)</string>
+    <string name="pro_locked_patterns">Fonction Pro · Motifs 3D spéciaux</string>
+    <string name="pro_locked_themes">Fonction Pro · Thèmes visuels avancés</string>
+    <string name="pro_benefit_no_ads">Zéro publicité (bannière, interstitiel et vidéo désactivés)</string>
+    <string name="pro_benefit_speed">Vitesse d\\'animation 3D ultra-rapide (jusqu\\'à 3.0×)</string>
+    <string name="pro_benefit_patterns">Motifs 3D spéciaux : Damier, Cube-in-Cube, Superflip et Croix</string>
+    <string name="pro_benefit_themes">Thèmes avancés et synchronisation automatique Google Play</string>
+    <string name="pro_one_time_tag">Achat unique à vie · Sans abonnement</string>
+    <string name="pro_cta_unlock_price">Débloquer Pro à vie · %1$s</string>
+    <string name="pro_cta_unlock_generic">Débloquer Pro à vie</string>
+    <string name="pro_watch_video_cta">Regarder une vidéo · 1 session offerte</string>
+    <string name="pro_watch_video_hint">Essayez la vitesse 3.0× et les motifs 3D gratuitement pour cette session.</string>
+    <string name="pro_rewarded_unavailable">Vidéo en cours de chargement. Réessayez dans quelques secondes.</string>
+    <string name="pro_restore_button">Restaurer les achats</string>
+    <string name="pro_restore_success">Votre achat Pro à vie a bien été restauré !</string>
+    <string name="pro_purchase_success">Bienvenue dans Cubix Pro ! Toutes les pubs sont désactivées.</string>
+    <string name="pro_err_store">Google Play Billing est indisponible. Vérifiez votre connexion.</string>
+    <string name="pro_err_product">Le produit pro_version_lifetime n\\'est pas encore disponible sur Google Play.</string>
+    <string name="pro_err_purchase">L\\'achat n\\'a pas pu être finalisé. Veuillez réessayer.</string>
+    <string name="pro_err_restore_empty">Aucun achat Pro trouvé sur ce compte Google Play.</string>
+    <string name="pro_err_restore_failed">Impossible de restaurer vos achats pour le moment.</string>
+    <string name="pro_legal_one_time">Paiement unique non consommable traité par Google Play. Aucun renouvellement automatique.</string>
+    <string name="legal_privacy_policy">Politique de confidentialité</string>
+    <string name="legal_terms_of_use">Conditions d\\'utilisation</string>
+
+    <!-- Motifs Pro & Vitesse -->
+    <string name="pro_patterns_title">Motifs 3D Pro</string>
+    <string name="pattern_checkerboard">Damier</string>
+    <string name="pattern_cube_in_cube">Cube-in-Cube</string>
+    <string name="pattern_superflip">Superflip</string>
+    <string name="pattern_cross">Croix 6 faces</string>
+    <string name="speed_pro_locked">Vitesse &gt; 1.5× réservée Pro (ou 1 vidéo récompensée)</string>
+
+    <!-- Paramètres -->
+    <string name="settings_title">Paramètres</string>
+    <string name="settings_back">Retour</string>
+    <string name="settings_pro_section">Version Pro &amp; Achats</string>
+    <string name="settings_preferences_section">Préférences</string>
+    <string name="settings_language">Langue de l\\'interface</string>
+    <string name="settings_theme">Thème sombre</string>
+    <string name="settings_legal_section">Mentions légales</string>
+    <string name="settings_close">Fermer</string>
+
+    <!-- Navigation & Solveur -->
     <string name="tab_scanner">Scanner</string>
     <string name="tab_validation">Ajuster</string>
     <string name="tab_player">Solution 3D</string>
@@ -2644,16 +2913,65 @@ class CubeSolver {
     path: 'app/src/main/res/values-ar/strings.xml',
     category: 'resources',
     language: 'xml',
-    summaryFr: 'Ressources textuelles arabes avec support RTL natif (values-ar/strings.xml)',
-    summaryEn: 'Arabic Android string resources with native RTL support (values-ar/strings.xml)',
+    summaryFr: 'Ressources textuelles arabes complètes avec RTL natif (values-ar/strings.xml)',
+    summaryEn: 'Complete Arabic Android string resources with native RTL support (values-ar/strings.xml)',
     content: `<resources>
     <string name="app_name">كيوبيكس سولفر</string>
-    <string name="login_title">مرحباً بك في كيوبيكس</string>
-    <string name="login_subtitle">سجّل الدخول لحفظ لغتك وتفضيلاتك أو تابع مباشرة كضيف.</string>
-    <string name="login_name_label">الاسم أو البريد الإلكتروني</string>
-    <string name="login_cta">تسجيل الدخول</string>
-    <string name="login_guest">المتابعة كضيف</string>
-    <string name="sign_out">تسجيل الخروج</string>
+
+    <string name="onboarding_title">اختر لغتك المفضلة</string>
+    <string name="onboarding_subtitle">تم تحديد لغة جهازك تلقائياً إذا كانت مدعومة، ويمكنك تغييرها لاحقاً من الإعدادات.</string>
+    <string name="onboarding_detected_badge">مكتشفة تلقائياً</string>
+    <string name="onboarding_continue">متابعة</string>
+
+    <string name="go_pro_button">النسخة Pro</string>
+    <string name="pro_active_badge">Pro</string>
+    <string name="pro_status_active">نسخة Pro الدائمة مفعّلة</string>
+    <string name="pro_status_free">النسخة المجانية (مع إعلانات)</string>
+    <string name="pro_session_unlocked">مزايا Pro مفعّلة لهذه الجلسة</string>
+
+    <string name="pro_modal_title">الترقية إلى كيوبيكس Pro</string>
+    <string name="pro_modal_subtitle">دفعة واحدة مدى الحياة عبر Google Play لإزالة الإعلانات نهائياً وفتح جميع المزايا.</string>
+    <string name="pro_locked_speed">ميزة Pro · سرعة فائقة (حتى 3.0×)</string>
+    <string name="pro_locked_patterns">ميزة Pro · أنماط مكعب 3D خاصة</string>
+    <string name="pro_locked_themes">ميزة Pro · سمات بصرية متقدمة</string>
+    <string name="pro_benefit_no_ads">بدون إعلانات نهائياً (إيقاف البانر والإعلانات البينية والفيديو)</string>
+    <string name="pro_benefit_speed">سرعة تحريك 3D فائقة حتى 3.0×</string>
+    <string name="pro_benefit_patterns">أنماط 3D خاصة: الشطرنج، مكعب داخل مكعب، سوبرفليب وصليب</string>
+    <string name="pro_benefit_themes">سمات متقدمة ومزامنة تلقائية عبر Google Play</string>
+    <string name="pro_one_time_tag">دفعة واحدة مدى الحياة · بدون اشتراك</string>
+    <string name="pro_cta_unlock_price">فتح Pro مدى الحياة · %1$s</string>
+    <string name="pro_cta_unlock_generic">فتح Pro مدى الحياة</string>
+    <string name="pro_watch_video_cta">شاهد فيديو · فتح المزايا لهذه الجلسة</string>
+    <string name="pro_watch_video_hint">جرّب السرعة الفائقة والأنماط الخاصة مجاناً خلال هذه الجلسة.</string>
+    <string name="pro_rewarded_unavailable">جارٍ تحميل الفيديو. حاول مرة أخرى بعد ثوانٍ.</string>
+    <string name="pro_restore_button">استعادة المشتريات</string>
+    <string name="pro_restore_success">تمت استعادة شرائك الدائم للنسخة Pro بنجاح!</string>
+    <string name="pro_purchase_success">مرحباً بك في كيوبيكس Pro! تم إيقاف جميع الإعلانات نهائياً.</string>
+    <string name="pro_err_store">خدمة Google Play Billing غير متوفرة حالياً. تحقق من الاتصال.</string>
+    <string name="pro_err_product">المنتج pro_version_lifetime غير متاح بعد على Google Play.</string>
+    <string name="pro_err_purchase">تعذّر إتمام عملية الشراء. يرجى المحاولة مجدداً.</string>
+    <string name="pro_err_restore_empty">لم يتم العثور على شراء Pro لهذا الحساب.</string>
+    <string name="pro_err_restore_failed">تعذّرت استعادة المشتريات حالياً.</string>
+    <string name="pro_legal_one_time">دفعة واحدة دائمة عبر Google Play Billing بدون تجديد تلقائي.</string>
+    <string name="legal_privacy_policy">سياسة الخصوصية</string>
+    <string name="legal_terms_of_use">شروط الاستخدام</string>
+
+    <string name="pro_patterns_title">أنماط 3D احترافية</string>
+    <string name="pattern_checkerboard">شطرنج</string>
+    <string name="pattern_cube_in_cube">مكعب داخلي</string>
+    <string name="pattern_superflip">سوبرفليب</string>
+    <string name="pattern_cross">صليب 6 أوجه</string>
+    <string name="speed_pro_locked">السرعة &gt; 1.5× مخصصة لنسخة Pro (أو فيديو مكافأة)</string>
+
+    <string name="settings_title">الإعدادات</string>
+    <string name="settings_back">رجوع</string>
+    <string name="settings_pro_section">نسخة Pro والمشتريات</string>
+    <string name="settings_preferences_section">التفضيلات</string>
+    <string name="settings_language">لغة الواجهة</string>
+    <string name="settings_theme">الوضع الداكن</string>
+    <string name="settings_legal_section">الشؤون القانونية</string>
+    <string name="settings_close">إغلاق</string>
+
     <string name="tab_scanner">الماسح</string>
     <string name="tab_validation">تعديل</string>
     <string name="tab_player">الحل 3D</string>
@@ -2689,16 +3007,65 @@ class CubeSolver {
     path: 'app/src/main/res/values-es/strings.xml',
     category: 'resources',
     language: 'xml',
-    summaryFr: 'Ressources textuelles espagnoles (values-es/strings.xml)',
-    summaryEn: 'Spanish Android string resources (values-es/strings.xml)',
+    summaryFr: 'Ressources textuelles espagnoles complètes (values-es/strings.xml)',
+    summaryEn: 'Complete Spanish Android string resources (values-es/strings.xml)',
     content: `<resources>
     <string name="app_name">Cubix Solver</string>
-    <string name="login_title">Bienvenido a Cubix Solver</string>
-    <string name="login_subtitle">Inicia sesión para guardar tus preferencias o entra como invitado.</string>
-    <string name="login_name_label">Tu nombre o correo</string>
-    <string name="login_cta">Iniciar sesión</string>
-    <string name="login_guest">Continuar como invitado</string>
-    <string name="sign_out">Cerrar sesión</string>
+
+    <string name="onboarding_title">Elige tu idioma</string>
+    <string name="onboarding_subtitle">Preseleccionamos el idioma de tu dispositivo si es compatible. Puedes cambiarlo en Ajustes.</string>
+    <string name="onboarding_detected_badge">Detectado automáticamente</string>
+    <string name="onboarding_continue">Continuar</string>
+
+    <string name="go_pro_button">Hazte Pro</string>
+    <string name="pro_active_badge">Pro</string>
+    <string name="pro_status_active">Versión Pro de por vida activa</string>
+    <string name="pro_status_free">Versión Gratuita (con anuncios)</string>
+    <string name="pro_session_unlocked">Funciones Pro desbloqueadas para esta sesión</string>
+
+    <string name="pro_modal_title">Pásate a Cubix Pro</string>
+    <string name="pro_modal_subtitle">Un único pago de por vida en Google Play para eliminar todos los anuncios y desbloquear las funciones Pro.</string>
+    <string name="pro_locked_speed">Función Pro · Velocidad ultrarrápida (hasta 3.0×)</string>
+    <string name="pro_locked_patterns">Función Pro · Patrones 3D especiales</string>
+    <string name="pro_locked_themes">Función Pro · Temas visuales avanzados</string>
+    <string name="pro_benefit_no_ads">Cero anuncios (banner, intersticial y vídeo eliminados)</string>
+    <string name="pro_benefit_speed">Velocidad de animación 3D ultrarrápida (hasta 3.0×)</string>
+    <string name="pro_benefit_patterns">Patrones 3D especiales: Ajedrez, Cubo en Cubo, Superflip y Cruz</string>
+    <string name="pro_benefit_themes">Temas avanzados y sincronización automática con Google Play</string>
+    <string name="pro_one_time_tag">Pago único de por vida · Sin suscripción</string>
+    <string name="pro_cta_unlock_price">Desbloquear Pro de por vida · %1$s</string>
+    <string name="pro_cta_unlock_generic">Desbloquear Pro de por vida</string>
+    <string name="pro_watch_video_cta">Ver un vídeo · Desbloquear 1 sesión</string>
+    <string name="pro_watch_video_hint">Prueba la velocidad 3.0× y los patrones 3D gratis en esta sesión.</string>
+    <string name="pro_rewarded_unavailable">El vídeo se está cargando. Inténtalo de nuevo en unos segundos.</string>
+    <string name="pro_restore_button">Restaurar compras</string>
+    <string name="pro_restore_success">¡Tu compra Pro de por vida se ha restaurado!</string>
+    <string name="pro_purchase_success">¡Bienvenido a Cubix Pro! Todos los anuncios están desactivados.</string>
+    <string name="pro_err_store">Google Play Billing no está disponible. Comprueba tu conexión.</string>
+    <string name="pro_err_product">El producto pro_version_lifetime aún no está listo en Google Play.</string>
+    <string name="pro_err_purchase">No se pudo completar la compra. Inténtalo de nuevo.</string>
+    <string name="pro_err_restore_empty">No se encontró ninguna compra Pro en esta cuenta de Google Play.</string>
+    <string name="pro_err_restore_failed">No se pudieron restaurar las compras ahora.</string>
+    <string name="pro_legal_one_time">Compra única no consumible procesada por Google Play. Sin cargos recurrentes ni renovación automática.</string>
+    <string name="legal_privacy_policy">Política de privacidad</string>
+    <string name="legal_terms_of_use">Condiciones de uso</string>
+
+    <string name="pro_patterns_title">Patrones 3D Pro</string>
+    <string name="pattern_checkerboard">Ajedrez</string>
+    <string name="pattern_cube_in_cube">Cubo en Cubo</string>
+    <string name="pattern_superflip">Superflip</string>
+    <string name="pattern_cross">Cruz 6 caras</string>
+    <string name="speed_pro_locked">Velocidad &gt; 1.5× reservada Pro (o 1 vídeo bonificado)</string>
+
+    <string name="settings_title">Ajustes</string>
+    <string name="settings_back">Volver</string>
+    <string name="settings_pro_section">Versión Pro y compras</string>
+    <string name="settings_preferences_section">Preferencias</string>
+    <string name="settings_language">Idioma de la interfaz</string>
+    <string name="settings_theme">Tema oscuro</string>
+    <string name="settings_legal_section">Información legal</string>
+    <string name="settings_close">Cerrar</string>
+
     <string name="tab_scanner">Escáner</string>
     <string name="tab_validation">Ajustar</string>
     <string name="tab_player">Solución 3D</string>
@@ -2734,16 +3101,65 @@ class CubeSolver {
     path: 'app/src/main/res/values-de/strings.xml',
     category: 'resources',
     language: 'xml',
-    summaryFr: 'Ressources textuelles allemandes (values-de/strings.xml)',
-    summaryEn: 'German Android string resources (values-de/strings.xml)',
+    summaryFr: 'Ressources textuelles allemandes complètes (values-de/strings.xml)',
+    summaryEn: 'Complete German Android string resources (values-de/strings.xml)',
     content: `<resources>
     <string name="app_name">Cubix Solver</string>
-    <string name="login_title">Willkommen bei Cubix Solver</string>
-    <string name="login_subtitle">Melde dich an, um Sprache und Design zu speichern, oder starte als Gast.</string>
-    <string name="login_name_label">Name oder E-Mail</string>
-    <string name="login_cta">Anmelden</string>
-    <string name="login_guest">Als Gast fortfahren</string>
-    <string name="sign_out">Abmelden</string>
+
+    <string name="onboarding_title">Wähle deine Sprache</string>
+    <string name="onboarding_subtitle">Die Sprache deines Geräts wurde vorausgewählt, sofern unterstützt. Du kannst sie jederzeit in den Einstellungen ändern.</string>
+    <string name="onboarding_detected_badge">Automatisch erkannt</string>
+    <string name="onboarding_continue">Weiter</string>
+
+    <string name="go_pro_button">Pro holen</string>
+    <string name="pro_active_badge">Pro</string>
+    <string name="pro_status_active">Lebenslange Pro-Version aktiv</string>
+    <string name="pro_status_free">Gratis-Version (mit Werbung)</string>
+    <string name="pro_session_unlocked">Pro-Funktionen für diese Sitzung freigeschaltet</string>
+
+    <string name="pro_modal_title">Auf Cubix Pro upgraden</string>
+    <string name="pro_modal_subtitle">Einmaliger Kauf auf Lebenszeit über Google Play. Entferne dauerhaft alle Anzeigen und schalte alle Pro-Tools frei.</string>
+    <string name="pro_locked_speed">Pro-Funktion · Ultraschnelles Tempo (bis 3.0×)</string>
+    <string name="pro_locked_patterns">Pro-Funktion · Spezielle 3D-Muster</string>
+    <string name="pro_locked_themes">Pro-Funktion · Premium-Themes</string>
+    <string name="pro_benefit_no_ads">Keine Werbung (Banner, Interstitial &amp; Video dauerhaft deaktiviert)</string>
+    <string name="pro_benefit_speed">Ultraschnelles 3D-Animationstempo (bis 3.0×)</string>
+    <string name="pro_benefit_patterns">Spezielle 3D-Muster: Schachbrett, Würfel-im-Würfel, Superflip &amp; Kreuz</string>
+    <string name="pro_benefit_themes">Premium-Themes &amp; automatische Google-Play-Synchronisation</string>
+    <string name="pro_one_time_tag">Einmalzahlung auf Lebenszeit · Kein Abo</string>
+    <string name="pro_cta_unlock_price">Pro lebenslang freischalten · %1$s</string>
+    <string name="pro_cta_unlock_generic">Pro lebenslang freischalten</string>
+    <string name="pro_watch_video_cta">Video ansehen · 1 Sitzung freischalten</string>
+    <string name="pro_watch_video_hint">Teste Tempo 3.0× und 3D-Muster kostenlos für diese Sitzung.</string>
+    <string name="pro_rewarded_unavailable">Video wird geladen. Bitte in wenigen Sekunden erneut versuchen.</string>
+    <string name="pro_restore_button">Käufe wiederherstellen</string>
+    <string name="pro_restore_success">Dein lebenslanger Pro-Kauf wurde wiederhergestellt!</string>
+    <string name="pro_purchase_success">Willkommen bei Cubix Pro! Alle Anzeigen sind deaktiviert.</string>
+    <string name="pro_err_store">Google Play Billing ist nicht verfügbar. Prüfe deine Verbindung.</string>
+    <string name="pro_err_product">Das Produkt pro_version_lifetime ist bei Google Play noch nicht bereit.</string>
+    <string name="pro_err_purchase">Kauf konnte nicht abgeschlossen werden. Bitte erneut versuchen.</string>
+    <string name="pro_err_restore_empty">Für dieses Google-Play-Konto wurde kein Pro-Kauf gefunden.</string>
+    <string name="pro_err_restore_failed">Käufe konnten derzeit nicht wiederhergestellt werden.</string>
+    <string name="pro_legal_one_time">Einmaliger, nicht verbrauchbarer Kauf über Google Play. Keine wiederkehrenden Gebühren.</string>
+    <string name="legal_privacy_policy">Datenschutzerklärung</string>
+    <string name="legal_terms_of_use">Nutzungsbedingungen</string>
+
+    <string name="pro_patterns_title">Pro 3D-Muster</string>
+    <string name="pattern_checkerboard">Schachbrett</string>
+    <string name="pattern_cube_in_cube">Würfel-im-Würfel</string>
+    <string name="pattern_superflip">Superflip</string>
+    <string name="pattern_cross">6-Seiten-Kreuz</string>
+    <string name="speed_pro_locked">Tempo &gt; 1.5× nur mit Pro (oder 1 Belohnungsvideo)</string>
+
+    <string name="settings_title">Einstellungen</string>
+    <string name="settings_back">Zurück</string>
+    <string name="settings_pro_section">Pro-Version &amp; Käufe</string>
+    <string name="settings_preferences_section">Präferenzen</string>
+    <string name="settings_language">Sprache der Oberfläche</string>
+    <string name="settings_theme">Dunkles Design</string>
+    <string name="settings_legal_section">Rechtliches</string>
+    <string name="settings_close">Schließen</string>
+
     <string name="tab_scanner">Scanner</string>
     <string name="tab_validation">Prüfen</string>
     <string name="tab_player">3D-Löser</string>

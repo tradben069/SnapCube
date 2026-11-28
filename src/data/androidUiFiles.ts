@@ -316,21 +316,29 @@ fun Cube3DView(
     path: 'app/src/main/java/com/cubix/solver/ui/viewmodel/CubeViewModel.kt',
     category: 'ui',
     language: 'kotlin',
-    summaryFr: 'ViewModel MVVM (StateFlow) : 3 modes de capture (1 face 6×1, 3 faces 5×3, édition par couleur), 5 langues + RTL et calibration 6 centres',
-    summaryEn: 'Clean MVVM ViewModel: 3 acquisition modes (6×1 per-face, 5×3 corner multi-view, manual color), 5 languages + RTL & 6-center calibration',
+    summaryFr: 'ViewModel MVVM Freemium Hybride : démarrage sans friction, StateFlow isProUser, Play Billing, AdMob plafonné et 3 modes de capture',
+    summaryEn: 'Hybrid Freemium MVVM AndroidViewModel: frictionless language onboarding, reactive isProUser StateFlow, Play Billing, AdMob & 3 capture modes',
     content: `package com.cubix.solver.ui.viewmodel
 
+import android.app.Activity
+import android.app.Application
 import android.graphics.Bitmap
-import androidx.lifecycle.ViewModel
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.cubix.solver.CubixApplication
+import com.cubix.solver.R
 import com.cubix.solver.config.AppConfig
+import com.cubix.solver.data.billing.ProPurchaseEvent
 import com.cubix.solver.domain.model.AppLanguage
 import com.cubix.solver.domain.model.AppScreen
+import com.cubix.solver.domain.model.BillingErrorKind
 import com.cubix.solver.domain.model.CaptureMethod
 import com.cubix.solver.domain.model.CornerShotSpec
 import com.cubix.solver.domain.model.CubeColor
 import com.cubix.solver.domain.model.CubeMove
 import com.cubix.solver.domain.model.FaceType
+import com.cubix.solver.domain.model.ProFeatureReason
+import com.cubix.solver.domain.model.ProPattern
 import com.cubix.solver.domain.model.ValidationReport
 import com.cubix.solver.domain.solver.CubeSolver
 import com.cubix.solver.domain.solver.CubeValidator
@@ -344,17 +352,26 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 data class CubeUiState(
-    val currentScreen: AppScreen = AppScreen.LOGIN,
-    val isAuthenticated: Boolean = false,
-    val isGuest: Boolean = false,
-    val accountName: String = "",
+    val currentScreen: AppScreen = AppScreen.SPLASH,
+    val previousMainScreen: AppScreen = AppScreen.SCANNER,
+    val hasCompletedLanguageOnboarding: Boolean = false,
+    val detectedSystemLanguage: AppLanguage = AppLanguage.EN,
+    val isProUser: Boolean = false,
+    val isRewardedSessionUnlocked: Boolean = false,
+    val formattedProPrice: String? = null,
+    val isBillingBusy: Boolean = false,
+    val billingError: BillingErrorKind? = null,
+    val proStatusMessageRes: Int? = null,
+    val showProModal: Boolean = false,
+    val proModalReason: ProFeatureReason = ProFeatureReason.GENERAL,
     val isDarkTheme: Boolean = true,
-    val language: AppLanguage = AppLanguage.FR,
+    val language: AppLanguage = AppLanguage.EN,
     val captureMethod: CaptureMethod = CaptureMethod.SINGLE_FACE,
     val activeGuidedIndex: Int = 0,
     val activeShotIndex: Int = 0,
@@ -377,6 +394,7 @@ data class CubeUiState(
     val speedMultiplier: Float = AppConfig.Animation.DEFAULT_SPEED_MULTIPLIER,
     val activeAnimation: Pair<CubeMove, Boolean>? = null
 ) {
+    val hasProAccess: Boolean get() = isProUser || isRewardedSessionUnlocked
     val activeScanFace: FaceType get() = AppConfig.GUIDED_CAPTURE_ORDER[activeGuidedIndex.coerceIn(0, AppConfig.FACE_COUNT - 1)]
     val activeShot: CornerShotSpec get() = AppConfig.CORNER_SHOTS[activeShotIndex.coerceIn(0, AppConfig.CORNER_SHOT_COUNT - 1)]
     val allFacesCaptured: Boolean get() = capturedFaces.size == AppConfig.FACE_COUNT
@@ -390,63 +408,258 @@ data class CubeUiState(
         get() = solutionPlan?.moves?.getOrNull(currentStep)
 }
 
-class CubeViewModel(
-    private val colorDetector: ColorDetector = ColorDetector(),
-    private val validator: CubeValidator = CubeValidator(),
-    private val solver: CubeSolver = CubeSolver()
-) : ViewModel() {
+class CubeViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val cubixApp = application as CubixApplication
+    private val preferencesRepository = cubixApp.preferencesRepository
+    private val proBillingManager = cubixApp.proBillingManager
+    private val adMobManager = cubixApp.adMobManager
+
+    private val colorDetector = ColorDetector()
+    private val validator = CubeValidator()
+    private val solver = CubeSolver()
+
+    /** Global reactive Pro entitlement exposed directly from ProBillingManager */
+    val isProUser: StateFlow<Boolean> = proBillingManager.isProUser
 
     private val _uiState = MutableStateFlow(CubeUiState())
     val uiState: StateFlow<CubeUiState> = _uiState.asStateFlow()
 
     private var pendingStep: Int? = null
     private var autoPlayJob: Job? = null
+    private var pendingProPattern: ProPattern? = null
+    private var pendingProSpeed: Float? = null
+    private var lastCompletedPlanRef: SolutionPlan? = null
 
-    fun restorePreferences(name: String, isGuest: Boolean, language: AppLanguage, isDark: Boolean) {
-        val loggedIn = name.isNotBlank()
+    init {
+        observeBillingState()
+        bootstrapFrictionlessStartup()
+    }
+
+    private fun observeBillingState() {
+        viewModelScope.launch {
+            combine(
+                proBillingManager.isProUser,
+                proBillingManager.formattedProPrice,
+                proBillingManager.isBusy
+            ) { isPro, price, busy ->
+                Triple(isPro, price, busy)
+            }.collect { (isPro, price, busy) ->
+                _uiState.update { state ->
+                    state.copy(
+                        isProUser = isPro,
+                        formattedProPrice = price,
+                        isBillingBusy = busy
+                    )
+                }
+            }
+        }
+    }
+
+    /**
+     * Frictionless Startup Flow:
+     * - First launch ONLY: show clean LanguageOnboardingScreen (auto-detected OS language, English fallback).
+     * - Subsequent launches: enter main SCANNER screen directly with zero login wall.
+     */
+    private fun bootstrapFrictionlessStartup() {
+        viewModelScope.launch {
+            val prefs = preferencesRepository.loadInitialPreferences()
+            _uiState.update {
+                it.copy(
+                    hasCompletedLanguageOnboarding = prefs.hasCompletedLanguageOnboarding,
+                    detectedSystemLanguage = prefs.detectedSystemLanguage,
+                    language = prefs.selectedLanguage,
+                    isDarkTheme = prefs.isDarkTheme,
+                    isProUser = prefs.isProUser || proBillingManager.isProUser.value,
+                    currentScreen = if (prefs.hasCompletedLanguageOnboarding) {
+                        AppScreen.SCANNER
+                    } else {
+                        AppScreen.LANGUAGE_ONBOARDING
+                    }
+                )
+            }
+        }
+    }
+
+    fun selectLanguage(lang: AppLanguage) {
+        _uiState.update { it.copy(language = lang) }
+        viewModelScope.launch {
+            if (_uiState.value.hasCompletedLanguageOnboarding) {
+                preferencesRepository.saveLanguage(lang)
+            }
+        }
+    }
+
+    fun confirmLanguageOnboarding() {
+        val chosenLang = _uiState.value.language
+        viewModelScope.launch {
+            preferencesRepository.completeLanguageOnboarding(chosenLang)
+            _uiState.update {
+                it.copy(
+                    hasCompletedLanguageOnboarding = true,
+                    currentScreen = AppScreen.SCANNER
+                )
+            }
+        }
+    }
+
+    fun toggleTheme() {
+        val nextDark = !_uiState.value.isDarkTheme
+        _uiState.update { it.copy(isDarkTheme = nextDark) }
+        viewModelScope.launch {
+            preferencesRepository.saveDarkTheme(nextDark)
+        }
+    }
+
+    fun openProModal(reason: ProFeatureReason = ProFeatureReason.GENERAL) {
         _uiState.update {
             it.copy(
-                accountName = name,
-                isAuthenticated = loggedIn,
-                isGuest = !loggedIn && isGuest,
-                language = language,
-                isDarkTheme = isDark,
-                currentScreen = if (loggedIn || isGuest) AppScreen.SCANNER else AppScreen.LOGIN
+                showProModal = true,
+                proModalReason = reason,
+                billingError = null,
+                proStatusMessageRes = null
             )
         }
     }
 
-    fun signInLocal(name: String) {
-        val clean = name.trim().ifEmpty { "Cubix" }
+    fun dismissProModal() {
+        pendingProPattern = null
+        pendingProSpeed = null
         _uiState.update {
             it.copy(
-                accountName = clean,
-                isAuthenticated = true,
-                isGuest = false,
-                currentScreen = AppScreen.SCANNER
+                showProModal = false,
+                billingError = null,
+                proStatusMessageRes = null
             )
         }
     }
 
-    fun continueAsGuest() {
-        _uiState.update {
-            it.copy(
-                accountName = "",
-                isAuthenticated = false,
-                isGuest = true,
-                currentScreen = AppScreen.SCANNER
-            )
+    fun purchasePro(activity: Activity) {
+        _uiState.update { it.copy(billingError = null, proStatusMessageRes = null) }
+        proBillingManager.launchProPurchase(activity) { event ->
+            handleBillingEvent(event, closeModalOnSuccess = true)
         }
     }
 
-    fun signOut() {
+    fun restorePurchases() {
+        _uiState.update { it.copy(billingError = null, proStatusMessageRes = null) }
+        proBillingManager.restorePurchases { event ->
+            handleBillingEvent(event, closeModalOnSuccess = true)
+        }
+    }
+
+    private fun handleBillingEvent(event: ProPurchaseEvent, closeModalOnSuccess: Boolean) {
+        when (event) {
+            ProPurchaseEvent.Purchased -> {
+                _uiState.update {
+                    it.copy(
+                        isProUser = true,
+                        billingError = null,
+                        proStatusMessageRes = R.string.pro_purchase_success,
+                        showProModal = if (closeModalOnSuccess) false else it.showProModal
+                    )
+                }
+                applyPendingProAction()
+            }
+            ProPurchaseEvent.Restored -> {
+                _uiState.update {
+                    it.copy(
+                        isProUser = true,
+                        billingError = null,
+                        proStatusMessageRes = R.string.pro_restore_success,
+                        showProModal = if (closeModalOnSuccess) false else it.showProModal
+                    )
+                }
+                applyPendingProAction()
+            }
+            ProPurchaseEvent.Cancelled -> {
+                _uiState.update { it.copy(billingError = null) }
+            }
+            is ProPurchaseEvent.Error -> {
+                _uiState.update {
+                    it.copy(
+                        billingError = event.kind,
+                        proStatusMessageRes = null
+                    )
+                }
+            }
+        }
+    }
+
+    fun watchRewardedAdForSession(activity: Activity) {
+        _uiState.update { it.copy(billingError = null, proStatusMessageRes = null) }
+        adMobManager.showRewardedAd(
+            activity = activity,
+            onRewardEarned = {
+                _uiState.update {
+                    it.copy(
+                        isRewardedSessionUnlocked = true,
+                        showProModal = false,
+                        proStatusMessageRes = R.string.pro_session_unlocked
+                    )
+                }
+                applyPendingProAction()
+            },
+            onUnavailable = {
+                _uiState.update {
+                    it.copy(proStatusMessageRes = R.string.pro_rewarded_unavailable)
+                }
+            }
+        )
+    }
+
+    private fun applyPendingProAction() {
+        val pattern = pendingProPattern
+        val speed = pendingProSpeed
+        pendingProPattern = null
+        pendingProSpeed = null
+        if (speed != null) {
+            _uiState.update {
+                it.copy(
+                    speedMultiplier = speed.coerceIn(
+                        AppConfig.Animation.MIN_SPEED_MULTIPLIER,
+                        AppConfig.Animation.MAX_SPEED_MULTIPLIER
+                    )
+                )
+            }
+        }
+        if (pattern != null) {
+            launchSpecialPatternInternal(pattern)
+        }
+    }
+
+    fun onSolveCompleted(activity: Activity) {
+        val currentPlan = _uiState.value.solutionPlan ?: return
+        if (currentPlan === lastCompletedPlanRef) return
+        lastCompletedPlanRef = currentPlan
+        if (!_uiState.value.isProUser) {
+            adMobManager.maybeShowInterstitialAfterSolve(activity)
+        }
+    }
+
+    fun openSettings() {
         stopPlayback()
         _uiState.update {
+            val prev = if (it.currentScreen in setOf(AppScreen.SCANNER, AppScreen.VALIDATION, AppScreen.PLAYER)) {
+                it.currentScreen
+            } else {
+                it.previousMainScreen
+            }
             it.copy(
-                accountName = "",
-                isAuthenticated = false,
-                isGuest = false,
-                currentScreen = AppScreen.LOGIN
+                previousMainScreen = prev,
+                currentScreen = AppScreen.SETTINGS,
+                billingError = null,
+                proStatusMessageRes = null
+            )
+        }
+    }
+
+    fun closeSettings() {
+        _uiState.update {
+            it.copy(
+                currentScreen = it.previousMainScreen,
+                billingError = null,
+                proStatusMessageRes = null
             )
         }
     }
@@ -455,10 +668,6 @@ class CubeViewModel(
         stopPlayback()
         _uiState.update { it.copy(currentScreen = screen) }
     }
-
-    fun toggleTheme() = _uiState.update { it.copy(isDarkTheme = !it.isDarkTheme) }
-
-    fun selectLanguage(lang: AppLanguage) = _uiState.update { it.copy(language = lang) }
 
     fun selectCaptureMethod(method: CaptureMethod) = _uiState.update {
         it.copy(captureMethod = method)
@@ -621,6 +830,7 @@ class CubeViewModel(
 
     fun launchDemoMode() {
         stopPlayback()
+        lastCompletedPlanRef = null
         viewModelScope.launch {
             _uiState.update { it.copy(isSolving = true) }
             val plan = withContext(Dispatchers.Default) { solver.createDemoScramble() }
@@ -645,12 +855,43 @@ class CubeViewModel(
         }
     }
 
+    fun selectSpecialPattern(pattern: ProPattern) {
+        if (!_uiState.value.hasProAccess) {
+            pendingProPattern = pattern
+            openProModal(ProFeatureReason.SPECIAL_PATTERNS)
+            return
+        }
+        launchSpecialPatternInternal(pattern)
+    }
+
+    private fun launchSpecialPatternInternal(pattern: ProPattern) {
+        stopPlayback()
+        lastCompletedPlanRef = null
+        viewModelScope.launch {
+            val plan = withContext(Dispatchers.Default) {
+                solver.createSpecialPatternPlan(pattern)
+            }
+            _uiState.update {
+                it.copy(
+                    facelets = plan.initialState,
+                    validation = validator.validate(plan.initialState),
+                    solutionPlan = plan,
+                    currentStep = 0,
+                    isPlaying = false,
+                    activeAnimation = null,
+                    currentScreen = AppScreen.PLAYER
+                )
+            }
+        }
+    }
+
     fun solveValidatedCube() {
         val report = _uiState.value.validation
         val canonical = report.canonicalStateString ?: return
         if (!report.isValid || report.isSolved) return
 
         stopPlayback()
+        lastCompletedPlanRef = null
         viewModelScope.launch {
             _uiState.update { it.copy(isSolving = true) }
             val plan = withContext(Dispatchers.Default) {
@@ -670,14 +911,19 @@ class CubeViewModel(
     }
 
     fun setSpeedMultiplier(speed: Float) {
-        _uiState.update {
-            it.copy(
-                speedMultiplier = speed.coerceIn(
-                    AppConfig.Animation.MIN_SPEED_MULTIPLIER,
-                    AppConfig.Animation.MAX_SPEED_MULTIPLIER
-                )
-            )
+        val clamped = speed.coerceIn(
+            AppConfig.Animation.MIN_SPEED_MULTIPLIER,
+            AppConfig.Animation.MAX_SPEED_MULTIPLIER
+        )
+        if (!_uiState.value.hasProAccess && clamped > AppConfig.Monetization.FREE_MAX_SPEED_MULTIPLIER) {
+            pendingProSpeed = clamped
+            _uiState.update {
+                it.copy(speedMultiplier = AppConfig.Monetization.FREE_MAX_SPEED_MULTIPLIER)
+            }
+            openProModal(ProFeatureReason.FAST_SPEED)
+            return
         }
+        _uiState.update { it.copy(speedMultiplier = clamped) }
     }
 
     fun togglePlayPause() {
@@ -687,6 +933,7 @@ class CubeViewModel(
             stopPlayback()
         } else {
             if (state.currentStep >= state.totalMoves) {
+                lastCompletedPlanRef = null
                 _uiState.update { it.copy(currentStep = 0) }
             }
             _uiState.update { it.copy(isPlaying = true) }
@@ -715,6 +962,7 @@ class CubeViewModel(
     fun restartSolution() {
         stopPlayback()
         pendingStep = null
+        lastCompletedPlanRef = null
         _uiState.update { it.copy(currentStep = 0, activeAnimation = null) }
     }
 
@@ -766,163 +1014,25 @@ class CubeViewModel(
 `,
   },
   {
-    path: 'app/src/main/java/com/cubix/solver/ui/screens/LoginScreen.kt',
+    path: 'app/src/main/java/com/cubix/solver/ui/screens/CubeWatermarks.kt',
     category: 'ui',
     language: 'kotlin',
-    summaryFr: 'Écran de connexion Material 3 avec sélection des 5 langues (FR/EN/AR RTL/ES/DE), thème et mode invité',
-    summaryEn: 'Material 3 Login screen with 5-language picker (FR/EN/AR RTL/ES/DE), theme toggle & Guest mode',
+    summaryFr: 'Filigranes 3D isométriques réutilisables (1 face et 3 faces) avec flèches directionnelles de rotation manuelle',
+    summaryEn: 'Reusable 3D isometric cube watermarks (single-face & 3-face corner) with directional hand-rotation arrows',
     content: `package com.cubix.solver.ui.screens
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.LightMode
-import androidx.compose.material.icons.filled.Login
-import androidx.compose.material.icons.filled.PersonOutline
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
-import com.cubix.solver.R
 import com.cubix.solver.config.AppConfig
-import com.cubix.solver.domain.model.AppLanguage
 import com.cubix.solver.domain.model.CornerShotMotion
 import com.cubix.solver.domain.model.CornerShotSpec
 import com.cubix.solver.domain.model.FaceType
 import com.cubix.solver.domain.model.TurnMotion
-
-@Composable
-fun LoginScreen(
-    language: AppLanguage,
-    isDarkTheme: Boolean,
-    onSelectLanguage: (AppLanguage) -> Unit,
-    onToggleTheme: () -> Unit,
-    onSignIn: (String) -> Unit,
-    onContinueGuest: () -> Unit
-) {
-    var nameInput by remember { mutableStateOf("") }
-
-    Surface(
-        modifier = Modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.background
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(20.dp),
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            // Top bar: 5 languages + Theme toggle
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                LazyRow(
-                    modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    items(AppLanguage.entries) { item ->
-                        FilterChip(
-                            selected = item == language,
-                            onClick = { onSelectLanguage(item) },
-                            label = { Text(item.nativeName) }
-                        )
-                    }
-                }
-                IconButton(onClick = onToggleTheme) {
-                    Icon(
-                        imageVector = if (isDarkTheme) Icons.Default.LightMode else Icons.Default.DarkMode,
-                        contentDescription = null
-                    )
-                }
-            }
-
-            // Center Login Card
-            Card(
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    IsometricCubeWatermark(
-                        activeFace = FaceType.F,
-                        modifier = Modifier.size(88.dp)
-                    )
-
-                    Text(
-                        text = stringResource(R.string.login_title),
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center
-                    )
-
-                    Text(
-                        text = stringResource(R.string.login_subtitle),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center
-                    )
-
-                    OutlinedTextField(
-                        value = nameInput,
-                        onValueChange = { nameInput = it },
-                        label = { Text(stringResource(R.string.login_name_label)) },
-                        singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    Button(
-                        onClick = { onSignIn(nameInput) },
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth().height(50.dp)
-                    ) {
-                        Icon(Icons.Default.Login, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.login_cta))
-                    }
-
-                    OutlinedButton(
-                        onClick = onContinueGuest,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth().height(50.dp)
-                    ) {
-                        Icon(Icons.Default.PersonOutline, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.login_guest))
-                    }
-                }
-            }
-
-            Text(
-                text = "3×3×3 CIELAB · OpenGL ES 2.0 · FR / EN / عربي / ES / DE",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
-    }
-}
 
 /**
  * Reusable visual 3D isometric cube watermark showing the active face + top & right neighbor colors,
@@ -3134,12 +3244,13 @@ private fun FaceCard2D(
     path: 'app/src/main/java/com/cubix/solver/ui/screens/SolutionPlayerScreen.kt',
     category: 'ui',
     language: 'kotlin',
-    summaryFr: 'Vue 3D OpenGL ES + compteur grand format de mouvements restants, contrôles 5 langues et LazyRow',
-    summaryEn: '3D OpenGL ES viewport, remaining moves counter, 5-language step instructions & LazyRow timeline',
+    summaryFr: 'Vue 3D OpenGL ES + motifs spéciaux Pro, vitesse ultra-rapide Pro, contrôles 5 langues et déclenchement interstitiel post-résolution',
+    summaryEn: '3D OpenGL ES viewport with Pro special patterns, Pro ultra-fast speed gate, 5-language controls & post-solve completion callback',
     content: `package com.cubix.solver.ui.screens
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -3147,6 +3258,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -3158,6 +3270,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.cubix.solver.R
 import com.cubix.solver.config.AppConfig
+import com.cubix.solver.domain.model.ProPattern
 import com.cubix.solver.domain.model.TurnDirection
 import com.cubix.solver.ui.gl.Cube3DView
 import com.cubix.solver.ui.viewmodel.CubeUiState
@@ -3171,13 +3284,21 @@ fun SolutionPlayerScreen(
     onRestart: () -> Unit,
     onSpeedChange: (Float) -> Unit,
     onJumpToStep: (Int) -> Unit,
-    onAnimationFinished: () -> Unit
+    onAnimationFinished: () -> Unit,
+    onSelectPattern: (ProPattern) -> Unit,
+    onSolveCompleted: () -> Unit
 ) {
+    LaunchedEffect(state.currentStep, state.totalMoves, state.solutionPlan) {
+        if (state.totalMoves > 0 && state.currentStep >= state.totalMoves) {
+            onSolveCompleted()
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Box(
             modifier = Modifier
@@ -3201,7 +3322,7 @@ fun SolutionPlayerScreen(
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
-                modifier = Modifier.padding(14.dp),
+                modifier = Modifier.padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -3212,7 +3333,7 @@ fun SolutionPlayerScreen(
                             state.remainingMoves,
                             state.totalMoves
                         ),
-                        style = MaterialTheme.typography.titleLarge,
+                        style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.Monospace
                     )
@@ -3220,7 +3341,7 @@ fun SolutionPlayerScreen(
                     Text(
                         text = state.nextMove?.description(state.language)
                             ?: stringResource(R.string.cube_solved),
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -3252,19 +3373,19 @@ fun SolutionPlayerScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            FilledTonalIconButton(onClick = onRestart, modifier = Modifier.size(48.dp)) {
+            FilledTonalIconButton(onClick = onRestart, modifier = Modifier.size(46.dp)) {
                 Icon(Icons.Default.Replay, contentDescription = stringResource(R.string.restart))
             }
             FilledTonalIconButton(
                 onClick = onPrev,
                 enabled = state.currentStep > 0 && state.activeAnimation == null,
-                modifier = Modifier.size(48.dp)
+                modifier = Modifier.size(46.dp)
             ) {
                 Icon(Icons.Default.SkipPrevious, contentDescription = stringResource(R.string.previous_move))
             }
             Button(
                 onClick = onTogglePlay,
-                modifier = Modifier.weight(1f).height(48.dp)
+                modifier = Modifier.weight(1f).height(46.dp)
             ) {
                 Icon(
                     imageVector = if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
@@ -3276,24 +3397,78 @@ fun SolutionPlayerScreen(
             FilledTonalIconButton(
                 onClick = onNext,
                 enabled = state.currentStep < state.totalMoves && state.activeAnimation == null,
-                modifier = Modifier.size(48.dp)
+                modifier = Modifier.size(46.dp)
             ) {
                 Icon(Icons.Default.SkipNext, contentDescription = stringResource(R.string.next_move))
             }
         }
 
+        // Speed Slider with Pro > 1.5x indicator
         Column {
-            Text(
-                text = stringResource(R.string.speed_label, state.speedMultiplier),
-                style = MaterialTheme.typography.labelMedium,
-                fontFamily = FontFamily.Monospace
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(R.string.speed_label, state.speedMultiplier),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontFamily = FontFamily.Monospace
+                )
+                if (!state.hasProAccess) {
+                    Text(
+                        text = stringResource(R.string.speed_pro_locked),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
             Slider(
                 value = state.speedMultiplier,
                 onValueChange = onSpeedChange,
                 valueRange = AppConfig.Animation.MIN_SPEED_MULTIPLIER..AppConfig.Animation.MAX_SPEED_MULTIPLIER,
                 steps = 10
             )
+        }
+
+        // Pro Special 3D Patterns Row
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.pro_patterns_title),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                items(ProPattern.entries) { pattern ->
+                    val labelRes = when (pattern) {
+                        ProPattern.CHECKERBOARD -> R.string.pattern_checkerboard
+                        ProPattern.CUBE_IN_CUBE -> R.string.pattern_cube_in_cube
+                        ProPattern.SUPERFLIP -> R.string.pattern_superflip
+                        ProPattern.CROSS -> R.string.pattern_cross
+                    }
+                    AssistChip(
+                        onClick = { onSelectPattern(pattern) },
+                        label = { Text(stringResource(labelRes), style = MaterialTheme.typography.labelSmall) },
+                        leadingIcon = if (!state.hasProAccess) {
+                            {
+                                Icon(
+                                    imageVector = Icons.Default.Lock,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        } else null
+                    )
+                }
+            }
         }
 
         val moves = state.solutionPlan?.moves.orEmpty()
@@ -3374,34 +3549,56 @@ fun CubixTheme(
     path: 'app/src/main/java/com/cubix/solver/MainActivity.kt',
     category: 'ui',
     language: 'kotlin',
-    summaryFr: 'Point d’entrée Compose : persistance login/langue/thème, 5 langues + RTL natif arabe et navigation',
-    summaryEn: 'Jetpack Compose entry activity: persisted login/lang/theme, 5 languages with native Arabic RTL & nav',
+    summaryFr: 'Point d’entrée Compose Freemium Hybride : Onboarding Langue 1er lancement -> App principale, bouton Passer Pro, Bannière AdMob conditionnelle et Modal Pro',
+    summaryEn: 'Hybrid Freemium Compose entrypoint: first-launch Language Onboarding -> direct main solver, TopAppBar Go Pro button, gated AdaptiveBannerAdView & ProPaywallModal',
     content: `package com.cubix.solver
 
-import android.content.Context
+import android.app.Activity
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.ViewInAr
+import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.core.os.LocaleListCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.cubix.solver.domain.model.AppLanguage
 import com.cubix.solver.domain.model.AppScreen
+import com.cubix.solver.domain.model.ProFeatureReason
+import com.cubix.solver.ui.components.AdaptiveBannerAdView
 import com.cubix.solver.ui.screens.CameraScannerScreen
 import com.cubix.solver.ui.screens.CubeValidationScreen
-import com.cubix.solver.ui.screens.LoginScreen
+import com.cubix.solver.ui.screens.LanguageOnboardingScreen
+import com.cubix.solver.ui.screens.ProPaywallModal
+import com.cubix.solver.ui.screens.SettingsScreen
 import com.cubix.solver.ui.screens.SolutionPlayerScreen
 import com.cubix.solver.ui.theme.CubixTheme
 import com.cubix.solver.ui.viewmodel.CubeViewModel
@@ -3410,70 +3607,105 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val prefs = getSharedPreferences("cubix_prefs", Context.MODE_PRIVATE)
 
         setContent {
             val viewModel: CubeViewModel = viewModel()
             val state by viewModel.uiState.collectAsStateWithLifecycle()
 
-            LaunchedEffect(Unit) {
-                val savedName = prefs.getString("account_name", "") ?: ""
-                val savedGuest = prefs.getBoolean("is_guest", false)
-                val savedLang = AppLanguage.fromTag(prefs.getString("lang_tag", "fr"))
-                val savedDark = prefs.getBoolean("is_dark", true)
-                viewModel.restorePreferences(savedName, savedGuest, savedLang, savedDark)
+            fun applyAppLocale(lang: AppLanguage) {
+                val currentTags = AppCompatDelegate.getApplicationLocales().toLanguageTags()
+                if (!currentTags.equals(lang.tag, ignoreCase = true)) {
+                    AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(lang.tag))
+                }
             }
 
-            fun applyLanguage(lang: AppLanguage) {
+            LaunchedEffect(state.language, state.currentScreen) {
+                if (state.currentScreen != AppScreen.SPLASH) {
+                    applyAppLocale(state.language)
+                }
+            }
+
+            fun onSelectLanguage(lang: AppLanguage) {
                 viewModel.selectLanguage(lang)
-                prefs.edit().putString("lang_tag", lang.tag).apply()
-                AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(lang.tag))
-            }
-
-            fun applyThemeToggle() {
-                val nextDark = !state.isDarkTheme
-                viewModel.toggleTheme()
-                prefs.edit().putBoolean("is_dark", nextDark).apply()
+                applyAppLocale(lang)
             }
 
             val direction = if (state.language.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
 
             CompositionLocalProvider(LocalLayoutDirection provides direction) {
                 CubixTheme(darkTheme = state.isDarkTheme) {
-                    if (state.currentScreen == AppScreen.LOGIN) {
-                        LoginScreen(
-                            language = state.language,
-                            isDarkTheme = state.isDarkTheme,
-                            onSelectLanguage = ::applyLanguage,
-                            onToggleTheme = ::applyThemeToggle,
-                            onSignIn = { name ->
-                                val clean = name.trim().ifEmpty { "Cubix" }
-                                prefs.edit()
-                                    .putString("account_name", clean)
-                                    .putBoolean("is_guest", false)
-                                    .apply()
-                                viewModel.signInLocal(clean)
-                            },
-                            onContinueGuest = {
-                                prefs.edit()
-                                    .putString("account_name", "")
-                                    .putBoolean("is_guest", true)
-                                    .apply()
-                                viewModel.continueAsGuest()
+                    when (state.currentScreen) {
+                        AppScreen.SPLASH -> {
+                            Surface(
+                                modifier = Modifier.fillMaxSize(),
+                                color = MaterialTheme.colorScheme.background
+                            ) {
+                                Box(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    CircularProgressIndicator()
+                                }
                             }
-                        )
-                    } else {
-                        CubixRootScaffold(
-                            viewModel = viewModel,
-                            onSelectLanguage = ::applyLanguage,
-                            onToggleTheme = ::applyThemeToggle,
-                            onSignOut = {
-                                prefs.edit()
-                                    .putString("account_name", "")
-                                    .putBoolean("is_guest", false)
-                                    .apply()
-                                viewModel.signOut()
-                            }
+                        }
+
+                        AppScreen.LANGUAGE_ONBOARDING -> {
+                            LanguageOnboardingScreen(
+                                selectedLanguage = state.language,
+                                detectedLanguage = state.detectedSystemLanguage,
+                                isDarkTheme = state.isDarkTheme,
+                                onSelectLanguage = ::onSelectLanguage,
+                                onToggleTheme = viewModel::toggleTheme,
+                                onConfirmLanguage = {
+                                    applyAppLocale(state.language)
+                                    viewModel.confirmLanguageOnboarding()
+                                }
+                            )
+                        }
+
+                        AppScreen.SETTINGS -> {
+                            SettingsScreen(
+                                isProUser = state.isProUser,
+                                isRewardedSessionUnlocked = state.isRewardedSessionUnlocked,
+                                formattedProPrice = state.formattedProPrice,
+                                isBillingBusy = state.isBillingBusy,
+                                billingError = state.billingError,
+                                statusMessageRes = state.proStatusMessageRes,
+                                language = state.language,
+                                isDarkTheme = state.isDarkTheme,
+                                onBack = viewModel::closeSettings,
+                                onOpenProModal = { viewModel.openProModal(ProFeatureReason.GENERAL) },
+                                onRestorePurchases = viewModel::restorePurchases,
+                                onSelectLanguage = ::onSelectLanguage,
+                                onToggleTheme = viewModel::toggleTheme
+                            )
+                        }
+
+                        AppScreen.SCANNER,
+                        AppScreen.VALIDATION,
+                        AppScreen.PLAYER -> {
+                            CubixRootScaffold(
+                                activity = this@MainActivity,
+                                viewModel = viewModel,
+                                onToggleTheme = viewModel::toggleTheme,
+                                onOpenSettings = viewModel::openSettings
+                            )
+                        }
+                    }
+
+                    // Non-blocking On-Demand "Pro Version" modal
+                    if (state.showProModal && !state.isProUser) {
+                        ProPaywallModal(
+                            reason = state.proModalReason,
+                            formattedPrice = state.formattedProPrice,
+                            isBusy = state.isBillingBusy,
+                            isRewardedSessionUnlocked = state.isRewardedSessionUnlocked,
+                            billingError = state.billingError,
+                            statusMessageRes = state.proStatusMessageRes,
+                            onDismiss = viewModel::dismissProModal,
+                            onPurchasePro = viewModel::purchasePro,
+                            onWatchRewardedAd = viewModel::watchRewardedAdForSession,
+                            onRestorePurchases = viewModel::restorePurchases
                         )
                     }
                 }
@@ -3485,74 +3717,110 @@ class MainActivity : AppCompatActivity() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CubixRootScaffold(
+    activity: Activity,
     viewModel: CubeViewModel,
-    onSelectLanguage: (AppLanguage) -> Unit,
     onToggleTheme: () -> Unit,
-    onSignOut: () -> Unit
+    onOpenSettings: () -> Unit
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    var langMenuExpanded by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.app_name)) },
                 actions = {
-                    Box {
-                        TextButton(onClick = { langMenuExpanded = true }) {
-                            Text(state.language.nativeName)
-                        }
-                        DropdownMenu(
-                            expanded = langMenuExpanded,
-                            onDismissRequest = { langMenuExpanded = false }
+                    if (state.isProUser) {
+                        Surface(
+                            color = Color(0xFFF59E0B).copy(alpha = 0.18f),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.padding(end = 4.dp)
                         ) {
-                            AppLanguage.entries.forEach { lang ->
-                                DropdownMenuItem(
-                                    text = { Text(lang.nativeName) },
-                                    onClick = {
-                                        langMenuExpanded = false
-                                        onSelectLanguage(lang)
-                                    }
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.WorkspacePremium,
+                                    contentDescription = null,
+                                    tint = Color(0xFFF59E0B),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.pro_active_badge),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFFF59E0B)
                                 )
                             }
                         }
+                    } else {
+                        FilledTonalButton(
+                            onClick = { viewModel.openProModal(ProFeatureReason.GENERAL) },
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = Color(0xFFF59E0B).copy(alpha = 0.18f),
+                                contentColor = Color(0xFFF59E0B)
+                            ),
+                            modifier = Modifier.padding(end = 4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.WorkspacePremium,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = stringResource(R.string.go_pro_button),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
+
                     IconButton(onClick = onToggleTheme) {
                         Icon(
                             imageVector = if (state.isDarkTheme) Icons.Default.LightMode
                             else Icons.Default.DarkMode,
-                            contentDescription = null
+                            contentDescription = stringResource(R.string.settings_theme)
                         )
                     }
-                    IconButton(onClick = onSignOut) {
+                    IconButton(onClick = onOpenSettings) {
                         Icon(
-                            imageVector = Icons.Default.Logout,
-                            contentDescription = stringResource(R.string.sign_out)
+                            imageVector = Icons.Default.Settings,
+                            contentDescription = stringResource(R.string.settings_title)
                         )
                     }
                 }
             )
         },
         bottomBar = {
-            NavigationBar {
-                NavigationBarItem(
-                    selected = state.currentScreen == AppScreen.SCANNER,
-                    onClick = { viewModel.navigateTo(AppScreen.SCANNER) },
-                    icon = { Icon(Icons.Default.CameraAlt, contentDescription = null) },
-                    label = { Text(stringResource(R.string.tab_scanner)) }
-                )
-                NavigationBarItem(
-                    selected = state.currentScreen == AppScreen.VALIDATION,
-                    onClick = { viewModel.navigateTo(AppScreen.VALIDATION) },
-                    icon = { Icon(Icons.Default.GridView, contentDescription = null) },
-                    label = { Text(stringResource(R.string.tab_validation)) }
-                )
-                NavigationBarItem(
-                    selected = state.currentScreen == AppScreen.PLAYER,
-                    onClick = { viewModel.navigateTo(AppScreen.PLAYER) },
-                    icon = { Icon(Icons.Default.ViewInAr, contentDescription = null) },
-                    label = { Text(stringResource(R.string.tab_player)) }
-                )
+            Column {
+                // Anchored Adaptive Banner strictly gated on !isProUser — never overlaps 3D cube or buttons
+                if (!state.isProUser) {
+                    AdaptiveBannerAdView()
+                }
+                NavigationBar {
+                    NavigationBarItem(
+                        selected = state.currentScreen == AppScreen.SCANNER,
+                        onClick = { viewModel.navigateTo(AppScreen.SCANNER) },
+                        icon = { Icon(Icons.Default.CameraAlt, contentDescription = null) },
+                        label = { Text(stringResource(R.string.tab_scanner)) }
+                    )
+                    NavigationBarItem(
+                        selected = state.currentScreen == AppScreen.VALIDATION,
+                        onClick = { viewModel.navigateTo(AppScreen.VALIDATION) },
+                        icon = { Icon(Icons.Default.GridView, contentDescription = null) },
+                        label = { Text(stringResource(R.string.tab_validation)) }
+                    )
+                    NavigationBarItem(
+                        selected = state.currentScreen == AppScreen.PLAYER,
+                        onClick = { viewModel.navigateTo(AppScreen.PLAYER) },
+                        icon = { Icon(Icons.Default.ViewInAr, contentDescription = null) },
+                        label = { Text(stringResource(R.string.tab_player)) }
+                    )
+                }
             }
         }
     ) { innerPadding ->
@@ -3587,9 +3855,13 @@ private fun CubixRootScaffold(
                     onRestart = viewModel::restartSolution,
                     onSpeedChange = viewModel::setSpeedMultiplier,
                     onJumpToStep = viewModel::jumpToStep,
-                    onAnimationFinished = viewModel::onMoveAnimationCompleted
+                    onAnimationFinished = viewModel::onMoveAnimationCompleted,
+                    onSelectPattern = viewModel::selectSpecialPattern,
+                    onSolveCompleted = { viewModel.onSolveCompleted(activity) }
                 )
-                AppScreen.LOGIN -> Unit
+                AppScreen.SPLASH,
+                AppScreen.LANGUAGE_ONBOARDING,
+                AppScreen.SETTINGS -> Unit
             }
         }
     }

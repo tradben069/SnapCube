@@ -1,18 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { User } from 'firebase/auth';
 import {
   Box,
   Camera,
+  Check,
   Code2,
+  Crown,
   Globe,
   Grid3X3,
   Loader2,
-  LogIn,
-  LogOut,
   Moon,
+  Settings,
   Shuffle,
   Sun,
-  UserRound,
 } from 'lucide-react';
 import {
   APP_CONFIG,
@@ -28,30 +27,29 @@ import {
   reconstructCubeFromCornerShots,
 } from './engine/colorDetector';
 import {
+  createSpecialPatternPlan,
   ensureSolverReady,
   generateRandomScramble,
+  ProPatternId,
   solveCubeFacelets,
   SolveResult,
 } from './engine/cubeSolver';
 import { rotateSingleFaceCW, validateCubeState } from './engine/cubeValidator';
 import {
+  detectSystemLanguage,
   isRtlLanguage,
   Language,
   SUPPORTED_LANGUAGES,
   TRANSLATIONS,
 } from './i18n/translations';
+import { LanguageOnboardingScreen } from './components/LanguageOnboardingScreen';
+import { ProFeatureReason, ProUpgradeModal } from './components/ProUpgradeModal';
 import {
-  ensureUserProfile,
-  recordUserSolve,
-  SavedSolveDoc,
-  signInWithGoogle,
-  signOutUser,
-  subscribeAuth,
-  subscribeRecentSolves,
-  updateUserPreference,
-  UserProfileDoc,
-} from './services/firebase';
-import { LoginScreen } from './components/LoginScreen';
+  AdaptiveBannerSlot,
+  InterstitialAdModal,
+  RewardedAdModal,
+} from './components/AdMobPreviewLayer';
+import { SettingsModal } from './components/SettingsModal';
 import { CameraScannerScreen } from './components/CameraScannerScreen';
 import { CubeValidationScreen } from './components/CubeValidationScreen';
 import { SolutionPlayerScreen } from './components/SolutionPlayerScreen';
@@ -59,19 +57,66 @@ import { AndroidProjectScreen } from './components/AndroidProjectScreen';
 
 type ActiveTab = 'scanner' | 'validation' | 'player' | 'android';
 
+const LANG_ONBOARDED_KEY = 'cubix_lang_onboarded_v1';
+const SAVED_LANG_KEY = 'cubix_lang_v1';
+const PRO_LIFETIME_KEY = 'cubix_pro_version_lifetime_v1';
+const INTERSTITIAL_MIN_SOLVES = 3;
+const INTERSTITIAL_MIN_INTERVAL_MS = 180_000; // 3 minutes
+
+function readStoredOnboarding(): { completed: boolean; initialLang: Language; detectedLang: Language } {
+  const detectedLang = detectSystemLanguage();
+  try {
+    const completed = window.localStorage.getItem(LANG_ONBOARDED_KEY) === 'true';
+    const saved = window.localStorage.getItem(SAVED_LANG_KEY) as Language | null;
+    const validSaved =
+      saved && SUPPORTED_LANGUAGES.some((l) => l.code === saved) ? saved : null;
+    return {
+      completed,
+      initialLang: completed && validSaved ? validSaved : detectedLang,
+      detectedLang,
+    };
+  } catch {
+    return { completed: false, initialLang: detectedLang, detectedLang };
+  }
+}
+
+function readStoredProStatus(): boolean {
+  try {
+    return window.localStorage.getItem(PRO_LIFETIME_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
 const INITIAL_SOLVED_FACELETS = SOLVED_CUBE_STRING.split('') as FaceCode[];
 
 export default function App() {
-  const [authReady, setAuthReady] = useState(false);
-  const [user, setUser] = useState<User | null>(null);
-  const [guestMode, setGuestMode] = useState(false);
-  const [userProfile, setUserProfile] = useState<UserProfileDoc | null>(null);
-  const [recentSolves, setRecentSolves] = useState<SavedSolveDoc[]>([]);
+  const bootPrefs = useMemo(() => readStoredOnboarding(), []);
 
-  const [activeTab, setActiveTab] = useState<ActiveTab>('scanner');
-  const [lang, setLang] = useState<Language>('fr');
+  // 1. Frictionless startup: Language selection on first launch ONLY -> direct access to main app
+  const [languageOnboarded, setLanguageOnboarded] = useState<boolean>(bootPrefs.completed);
+  const [lang, setLang] = useState<Language>(bootPrefs.initialLang);
   const [isDark, setIsDark] = useState<boolean>(true);
 
+  // 2. Reactive Pro entitlement (synced with Play Store on Android, persisted locally on Web)
+  const [isProUser, setIsProUser] = useState<boolean>(() => readStoredProStatus());
+  const [sessionRewardUnlocked, setSessionRewardUnlocked] = useState<boolean>(false);
+
+  // 3. Non-blocking on-demand Pro modal & AdMob preview overlays (strictly gated on !isProUser)
+  const [proModalState, setProModalState] = useState<{
+    open: boolean;
+    reason: ProFeatureReason;
+  }>({ open: false, reason: 'general' });
+  const [showInterstitial, setShowInterstitial] = useState(false);
+  const [showRewardedAd, setShowRewardedAd] = useState(false);
+  const [rewardToast, setRewardToast] = useState<string | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
+  // Frequency cap trackers for Interstitial Ad (max 1 every 3 completed solves OR 3 minutes)
+  const completedSolvesCountRef = useRef(0);
+  const lastInterstitialAtRef = useRef(0);
+
+  const [activeTab, setActiveTab] = useState<ActiveTab>('scanner');
   const [captureMethod, setCaptureMethod] = useState<'single_face' | 'three_faces'>('single_face');
   const [facelets, setFacelets] = useState<FaceCode[]>(INITIAL_SOLVED_FACELETS);
   const [capturedFaces, setCapturedFaces] = useState<FaceCode[]>([]);
@@ -82,12 +127,9 @@ export default function App() {
   const [isSolving, setIsSolving] = useState(false);
 
   const simulatedCubeRef = useRef<FaceCode[] | null>(null);
-  const langRef = useRef(lang);
-  const isDarkRef = useRef(isDark);
-  langRef.current = lang;
-  isDarkRef.current = isDark;
 
   const t = TRANSLATIONS[lang];
+  const f = t.freemium;
 
   // Sync Tailwind v4 dark class & HTML lang + dir (full Arabic RTL support)
   useEffect(() => {
@@ -99,52 +141,6 @@ export default function App() {
     document.documentElement.dir = isRtlLanguage(lang) ? 'rtl' : 'ltr';
   }, [lang]);
 
-  // Subscribe to Firebase Authentication state
-  useEffect(() => {
-    const unsub = subscribeAuth((firebaseUser) => {
-      setUser(firebaseUser);
-      setAuthReady(true);
-    });
-    return () => unsub();
-  }, []);
-
-  // Load/create user profile & recent solves when signed in
-  useEffect(() => {
-    if (!user) {
-      setUserProfile(null);
-      setRecentSolves([]);
-      return;
-    }
-
-    let unsubSolves: (() => void) | null = null;
-    let cancelled = false;
-
-    void (async () => {
-      try {
-        const profile = await ensureUserProfile(
-          user,
-          langRef.current,
-          isDarkRef.current ? 'dark' : 'light'
-        );
-        if (!cancelled && profile) {
-          setUserProfile(profile);
-          setLang(profile.language);
-          setIsDark(profile.theme === 'dark');
-          unsubSolves = subscribeRecentSolves(user, (items) => {
-            if (!cancelled) setRecentSolves(items);
-          });
-        }
-      } catch {
-        // Error already logged cleanly by handleFirestoreError
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-      if (unsubSolves) unsubSolves();
-    };
-  }, [user]);
-
   // Pre-warm Kociemba solver tables asynchronously
   useEffect(() => {
     const id = window.setTimeout(() => {
@@ -155,34 +151,96 @@ export default function App() {
 
   const validation = useMemo(() => validateCubeState(facelets), [facelets]);
 
-  const handleSelectLang = useCallback(
-    (nextLang: Language) => {
-      setLang(nextLang);
-      if (user) {
-        void updateUserPreference(user, { language: nextLang }).catch(() => {});
-      }
-    },
-    [user]
-  );
-
-  const handleToggleTheme = useCallback(() => {
-    setIsDark((prev) => {
-      const next = !prev;
-      if (user) {
-        void updateUserPreference(user, { theme: next ? 'dark' : 'light' }).catch(() => {});
-      }
-      return next;
-    });
-  }, [user]);
-
-  const handleGoogleSignIn = useCallback(async () => {
-    await signInWithGoogle();
-    setGuestMode(false);
+  const handleSelectLang = useCallback((nextLang: Language) => {
+    setLang(nextLang);
+    try {
+      window.localStorage.setItem(SAVED_LANG_KEY, nextLang);
+    } catch {
+      // Ignore storage errors in private mode
+    }
   }, []);
 
-  const handleSignOut = useCallback(async () => {
-    await signOutUser();
-    setGuestMode(false);
+  const handleConfirmLanguageOnboarding = useCallback(() => {
+    try {
+      window.localStorage.setItem(LANG_ONBOARDED_KEY, 'true');
+      window.localStorage.setItem(SAVED_LANG_KEY, lang);
+    } catch {
+      // Ignore storage errors
+    }
+    setLanguageOnboarded(true);
+  }, [lang]);
+
+  const handleResetLanguageOnboarding = useCallback(() => {
+    try {
+      window.localStorage.removeItem(LANG_ONBOARDED_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+    setLanguageOnboarded(false);
+  }, []);
+
+  const handleToggleTheme = useCallback(() => {
+    setIsDark((prev) => !prev);
+  }, []);
+
+  const openProModal = useCallback((reason: ProFeatureReason = 'general') => {
+    setProModalState({ open: true, reason });
+  }, []);
+
+  const handlePurchasePro = useCallback(async () => {
+    try {
+      window.localStorage.setItem(PRO_LIFETIME_KEY, 'true');
+    } catch {
+      // Ignore storage errors
+    }
+    setIsProUser(true);
+    setShowInterstitial(false);
+    setShowRewardedAd(false);
+  }, []);
+
+  const handleRestorePurchases = useCallback(async (): Promise<boolean> => {
+    const restored = readStoredProStatus();
+    if (restored) {
+      setIsProUser(true);
+      setShowInterstitial(false);
+      return true;
+    }
+    return false;
+  }, []);
+
+  const handleEarnedRewardedAd = useCallback(() => {
+    setShowRewardedAd(false);
+    setSessionRewardUnlocked(true);
+    setRewardToast(TRANSLATIONS[lang].freemium.rewardedActiveToast);
+    window.setTimeout(() => setRewardToast(null), 4000);
+  }, [lang]);
+
+  /**
+   * Interstitial Ad strictly gated on !isProUser, ONLY after a complete solve finishes,
+   * and capped to max 1 every 3 completed solves or 3 minutes. Never shown during scan.
+   */
+  const handleSolveCompleted = useCallback(() => {
+    if (isProUser) return;
+    completedSolvesCountRef.current += 1;
+    const now = Date.now();
+    const enoughSolves = completedSolvesCountRef.current >= INTERSTITIAL_MIN_SOLVES;
+    const enoughTime =
+      lastInterstitialAtRef.current === 0
+        ? enoughSolves
+        : now - lastInterstitialAtRef.current >= INTERSTITIAL_MIN_INTERVAL_MS;
+
+    if (enoughSolves || enoughTime) {
+      completedSolvesCountRef.current = 0;
+      lastInterstitialAtRef.current = now;
+      setShowInterstitial(true);
+    }
+  }, [isProUser]);
+
+  const handleSelectSpecialPattern = useCallback((patternId: ProPatternId) => {
+    const plan = createSpecialPatternPlan(patternId);
+    setFacelets(plan.initialState);
+    setSolution(plan);
+    setActiveTab('player');
   }, []);
 
   const reconstructionMeta = useMemo(
@@ -219,7 +277,7 @@ export default function App() {
           i === APP_CONFIG.CENTER_INDEX_IN_FACE ? face : colors[i];
       }
 
-      const hasAll6 = APP_CONFIG.FACE_ORDER.every((f) => Boolean(updatedRaw[f]));
+      const hasAll6 = APP_CONFIG.FACE_ORDER.every((fCode) => Boolean(updatedRaw[fCode]));
       if (hasAll6) {
         setFacelets(reclassifyCubeFromCapturedCenters(updatedRaw, nextFacelets));
         setIsCalibrated(true);
@@ -349,21 +407,6 @@ export default function App() {
     setSolution(null);
   }, []);
 
-  const persistSolveIfSignedIn = useCallback(
-    (result: SolveResult) => {
-      if (!user || result.moves.length === 0) return;
-      const initialStr = result.initialState.join('');
-      const movesStr = result.moves.map((m) => m.notation).join(' ');
-      const count = userProfile?.solvesCount ?? recentSolves.length;
-      void recordUserSolve(user, initialStr, movesStr, result.moves.length, count)
-        .then(() => {
-          setUserProfile((p) => (p ? { ...p, solvesCount: p.solvesCount + 1 } : p));
-        })
-        .catch(() => {});
-    },
-    [user, userProfile?.solvesCount, recentSolves.length]
-  );
-
   const handleSolveCurrent = useCallback(async () => {
     if (!validation.isValid || validation.isSolved) return;
     setIsSolving(true);
@@ -371,11 +414,10 @@ export default function App() {
       const result = await solveCubeFacelets(facelets);
       setSolution(result);
       setActiveTab('player');
-      persistSolveIfSignedIn(result);
     } finally {
       setIsSolving(false);
     }
-  }, [facelets, validation.isValid, validation.isSolved, persistSolveIfSignedIn]);
+  }, [facelets, validation.isValid, validation.isSolved]);
 
   const handleLaunchDemoMode = useCallback(async () => {
     setIsSolving(true);
@@ -390,31 +432,21 @@ export default function App() {
       const result = await solveCubeFacelets(scrambled, scrambleNotation);
       setSolution(result);
       setActiveTab('player');
-      persistSolveIfSignedIn(result);
     } finally {
       setIsSolving(false);
     }
-  }, [persistSolveIfSignedIn]);
+  }, []);
 
-  // Brief loading state while Firebase Auth initializes
-  if (!authReady) {
+  // First-launch Language Onboarding ONLY (zero login wall, direct redirect to Scanner/3D)
+  if (!languageOnboarded) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F7F8FA] dark:bg-[#0B0E14] text-slate-500 dark:text-slate-400">
-        <Loader2 className="w-6 h-6 animate-spin text-blue-600" />
-      </div>
-    );
-  }
-
-  // Dedicated Login Screen on arrival until signed in or Guest selected
-  if (!user && !guestMode) {
-    return (
-      <LoginScreen
-        lang={lang}
+      <LanguageOnboardingScreen
+        selectedLang={lang}
+        detectedLang={bootPrefs.detectedLang}
         isDark={isDark}
         onSelectLang={handleSelectLang}
         onToggleTheme={handleToggleTheme}
-        onGoogleSignIn={handleGoogleSignIn}
-        onContinueGuest={() => setGuestMode(true)}
+        onConfirm={handleConfirmLanguageOnboarding}
       />
     );
   }
@@ -428,12 +460,6 @@ export default function App() {
     { id: 'player', label: t.nav.solver3d, icon: Box },
     { id: 'android', label: t.nav.android, icon: Code2 },
   ];
-
-  const accountDisplayName =
-    userProfile?.displayName ||
-    user?.displayName ||
-    user?.email?.split('@')[0] ||
-    t.auth.guestBadge;
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F7F8FA] dark:bg-[#0B0E14] text-[#0F172A] dark:text-[#F1F5F9] transition-colors">
@@ -470,58 +496,61 @@ export default function App() {
             })}
           </nav>
 
-          {/* Zone 3: Single Primary Action CTA */}
-          <button
-            type="button"
-            disabled={isSolving}
-            onClick={handleLaunchDemoMode}
-            className="min-h-[38px] px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-xs font-semibold flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            {isSolving ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : (
-              <Shuffle className="w-3.5 h-3.5" />
-            )}
-            <span>{t.actions.demoMode}</span>
-          </button>
+          {/* Zone 3: Visible "Go Pro" Crown CTA (or Pro Active status) */}
+          {!isProUser ? (
+            <button
+              type="button"
+              onClick={() => openProModal('general')}
+              className="min-h-[38px] px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Crown className="w-3.5 h-3.5" />
+              <span>{f.goProButton}</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => openProModal('general')}
+              className="min-h-[38px] px-3.5 py-2 rounded-xl bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Crown className="w-3.5 h-3.5 text-amber-500" />
+              <span>{f.proActiveBadge}</span>
+            </button>
+          )}
         </div>
       </header>
 
-      {/* Compact Workspace Utility Bar (Account + 5 Languages with Arabic RTL + Light/Dark Theme) */}
-      <div className="min-h-[52px] py-1.5 bg-[#F7F8FA] dark:bg-[#0B0E14] border-b border-slate-200/80 dark:border-slate-800/80">
+      {/* Compact Workspace Utility Bar (Demo Scramble, Settings + Restore, 5 Languages, Theme) */}
+      <div className="min-h-[50px] py-1.5 bg-[#F7F8FA] dark:bg-[#0B0E14] border-b border-slate-200/80 dark:border-slate-800/80">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-wrap items-center justify-between gap-2.5">
-          {/* Account & Saved Solves Summary */}
-          <div className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 min-w-0">
-            <UserRound className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
-            <span className="font-semibold truncate max-w-[140px] sm:max-w-[200px]">
-              {accountDisplayName}
-            </span>
-            {user && (
-              <>
-                <span aria-hidden="true" className="text-slate-400">·</span>
-                <span className="text-slate-500 dark:text-slate-400 tabular-nums hidden sm:inline">
-                  {t.auth.savedSolves}: {userProfile?.solvesCount ?? recentSolves.length}
-                </span>
-              </>
-            )}
-            {user ? (
-              <button
-                type="button"
-                onClick={handleSignOut}
-                className="ms-1 px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-medium text-slate-600 dark:text-slate-300 flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <LogOut className="w-3 h-3" />
-                <span>{t.auth.signOut}</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setGuestMode(false)}
-                className="ms-1 px-2.5 py-1 rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 dark:hover:bg-blue-900/50 text-[11px] font-semibold text-blue-700 dark:text-blue-300 flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <LogIn className="w-3 h-3" />
-                <span>{t.auth.switchAccount}</span>
-              </button>
+          <div className="flex items-center gap-2 text-xs min-w-0">
+            <button
+              type="button"
+              disabled={isSolving}
+              onClick={handleLaunchDemoMode}
+              className="min-h-[34px] px-3 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              {isSolving ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Shuffle className="w-3.5 h-3.5" />
+              )}
+              <span>{t.actions.demoMode}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              className="min-h-[34px] px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131822] hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Settings className="w-3.5 h-3.5" />
+              <span>{t.settings.title}</span>
+            </button>
+
+            {!isProUser && sessionRewardUnlocked && (
+              <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                <Check className="w-3.5 h-3.5" />
+                <span>{f.sessionUnlockedLabel}</span>
+              </span>
             )}
           </div>
 
@@ -549,7 +578,7 @@ export default function App() {
               type="button"
               onClick={handleToggleTheme}
               aria-label={isDark ? t.actions.themeLight : t.actions.themeDark}
-              className="min-h-[32px] px-2.5 py-1 rounded-lg bg-white dark:bg-[#131822] border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="min-h-[34px] px-2.5 py-1 rounded-lg bg-white dark:bg-[#131822] border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               {isDark ? (
                 <>
@@ -566,6 +595,13 @@ export default function App() {
           </div>
         </div>
       </div>
+
+      {/* Temporary Rewarded Ad Session Toast */}
+      {rewardToast && (
+        <div className="bg-emerald-600 text-white text-xs font-semibold text-center py-2 px-4">
+          {rewardToast}
+        </div>
+      )}
 
       {/* Main Content Stage */}
       <main className="flex-1 pb-20 md:pb-0">
@@ -618,15 +654,29 @@ export default function App() {
           <SolutionPlayerScreen
             lang={lang}
             isDark={isDark}
+            isProUser={isProUser}
+            sessionRewardUnlocked={sessionRewardUnlocked}
             solution={solution}
             fallbackFacelets={facelets}
             onLaunchDemo={handleLaunchDemoMode}
             onGoToScanner={() => setActiveTab('scanner')}
+            onLaunchPattern={handleSelectSpecialPattern}
+            onRequestProFeature={(reason) => openProModal(reason)}
+            onSolveCompleted={handleSolveCompleted}
           />
         )}
 
         {activeTab === 'android' && <AndroidProjectScreen lang={lang} />}
       </main>
+
+      {/* Anchored AdMob Adaptive Banner (renders NOTHING when isProUser === true; never overlaps 3D cube or controls) */}
+      <div className="mb-16 md:mb-0">
+        <AdaptiveBannerSlot
+          lang={lang}
+          isProUser={isProUser}
+          onOpenProModal={() => openProModal('general')}
+        />
+      </div>
 
       {/* Mobile One-Handed Bottom Tab Navigation */}
       <nav className="md:hidden fixed bottom-0 left-0 right-0 z-30 h-16 bg-white dark:bg-[#111620] border-t border-slate-200 dark:border-slate-800 grid grid-cols-4 items-center">
@@ -650,6 +700,54 @@ export default function App() {
           );
         })}
       </nav>
+
+      {/* Non-blocking On-Demand "Version Pro" Modal */}
+      {proModalState.open && (
+        <ProUpgradeModal
+          lang={lang}
+          isProUser={isProUser}
+          sessionRewardUnlocked={sessionRewardUnlocked}
+          reason={proModalState.reason}
+          onPurchasePro={handlePurchasePro}
+          onRestorePurchases={handleRestorePurchases}
+          onWatchRewardedAd={() => setShowRewardedAd(true)}
+          onClose={() => setProModalState((s) => ({ ...s, open: false }))}
+        />
+      )}
+
+      {/* Frequency-Capped Post-Solve Interstitial Ad Preview (only when !isProUser) */}
+      {showInterstitial && !isProUser && (
+        <InterstitialAdModal
+          lang={lang}
+          onDismiss={() => setShowInterstitial(false)}
+          onOpenProModal={() => openProModal('general')}
+        />
+      )}
+
+      {/* Rewarded Video Ad Preview (1-session Pro unlock) */}
+      {showRewardedAd && !isProUser && (
+        <RewardedAdModal
+          lang={lang}
+          onEarnedReward={handleEarnedRewardedAd}
+          onCancel={() => setShowRewardedAd(false)}
+        />
+      )}
+
+      {/* Settings Modal with Restore Purchases */}
+      {settingsOpen && (
+        <SettingsModal
+          lang={lang}
+          isDark={isDark}
+          isProUser={isProUser}
+          sessionRewardUnlocked={sessionRewardUnlocked}
+          onSelectLang={handleSelectLang}
+          onToggleTheme={handleToggleTheme}
+          onOpenProModal={() => openProModal('general')}
+          onRestorePurchases={handleRestorePurchases}
+          onResetLanguageOnboarding={handleResetLanguageOnboarding}
+          onClose={() => setSettingsOpen(false)}
+        />
+      )}
     </div>
   );
 }

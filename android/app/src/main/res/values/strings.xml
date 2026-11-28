@@ -1,11 +1,66 @@
 <resources>
     <string name="app_name">Cubix Solver</string>
-    <string name="login_title">Welcome to Cubix Solver</string>
-    <string name="login_subtitle">Sign in to keep your language and preferences, or continue as a guest.</string>
-    <string name="login_name_label">Your name or email</string>
-    <string name="login_cta">Sign In</string>
-    <string name="login_guest">Continue as Guest</string>
-    <string name="sign_out">Sign Out</string>
+
+    <!-- First-launch Language Onboarding (frictionless — no login wall) -->
+    <string name="onboarding_title">Choose your language</string>
+    <string name="onboarding_subtitle">We pre-selected your device language if supported (otherwise English). You can change it anytime in Settings.</string>
+    <string name="onboarding_detected_badge">Detected automatically</string>
+    <string name="onboarding_continue">Continue</string>
+
+    <!-- Top Bar & Hybrid Freemium Pro Status -->
+    <string name="go_pro_button">Go Pro</string>
+    <string name="pro_active_badge">Pro</string>
+    <string name="pro_status_active">Pro Version active (lifetime)</string>
+    <string name="pro_status_free">Free Version (ad-supported)</string>
+    <string name="pro_session_unlocked">Pro features unlocked for this session</string>
+
+    <!-- Non-blocking On-Demand Pro Version Modal (pro_version_lifetime) -->
+    <string name="pro_modal_title">Upgrade to Cubix Pro</string>
+    <string name="pro_modal_subtitle">One-time lifetime unlock on Google Play. Permanently remove all ads and unlock every Pro tool.</string>
+    <string name="pro_locked_speed">Pro Feature · Ultra-fast speed (up to 3.0×)</string>
+    <string name="pro_locked_patterns">Pro Feature · Special 3D Cube Patterns</string>
+    <string name="pro_locked_themes">Pro Feature · Premium Visual Themes</string>
+    <string name="pro_benefit_no_ads">Zero ads (banner, interstitial &amp; video permanently disabled)</string>
+    <string name="pro_benefit_speed">Ultra-fast 3D solver animation speed (up to 3.0×)</string>
+    <string name="pro_benefit_patterns">Special 3D patterns: Checkerboard, Cube-in-Cube, Superflip &amp; Cross</string>
+    <string name="pro_benefit_themes">Premium themes &amp; automatic Google Play sync across devices</string>
+    <string name="pro_one_time_tag">One-time lifetime purchase · No subscription</string>
+    <string name="pro_cta_unlock_price">Unlock Pro Lifetime · %1$s</string>
+    <string name="pro_cta_unlock_generic">Unlock Pro Lifetime</string>
+    <string name="pro_watch_video_cta">Watch a video · Unlock for 1 session</string>
+    <string name="pro_watch_video_hint">Try ultra-fast speed &amp; special 3D patterns free for this session.</string>
+    <string name="pro_rewarded_unavailable">Rewarded video is loading. Try again in a few seconds.</string>
+    <string name="pro_restore_button">Restore Purchases</string>
+    <string name="pro_restore_success">Your Pro lifetime purchase has been restored!</string>
+    <string name="pro_purchase_success">Welcome to Cubix Pro! All ads are permanently removed.</string>
+    <string name="pro_err_store">Google Play Billing is unavailable. Check your connection and retry.</string>
+    <string name="pro_err_product">Product pro_version_lifetime is not ready yet on Google Play.</string>
+    <string name="pro_err_purchase">Purchase could not be completed. Please try again.</string>
+    <string name="pro_err_restore_empty">No Pro purchase found on this Google Play account.</string>
+    <string name="pro_err_restore_failed">Unable to restore purchases right now.</string>
+    <string name="pro_legal_one_time">One-time non-consumable purchase processed securely by Google Play. No recurring charges or auto-renewal.</string>
+    <string name="legal_privacy_policy">Privacy Policy</string>
+    <string name="legal_terms_of_use">Terms of Use</string>
+
+    <!-- Pro Patterns & Speed Gate -->
+    <string name="pro_patterns_title">Pro 3D Patterns</string>
+    <string name="pattern_checkerboard">Checkerboard</string>
+    <string name="pattern_cube_in_cube">Cube-in-Cube</string>
+    <string name="pattern_superflip">Superflip</string>
+    <string name="pattern_cross">6-Face Cross</string>
+    <string name="speed_pro_locked">Speed &gt; 1.5× requires Pro (or 1 rewarded video)</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_back">Back</string>
+    <string name="settings_pro_section">Pro Version &amp; Purchases</string>
+    <string name="settings_preferences_section">Preferences</string>
+    <string name="settings_language">Interface language</string>
+    <string name="settings_theme">Dark theme</string>
+    <string name="settings_legal_section">Legal</string>
+    <string name="settings_close">Close</string>
+
+    <!-- Main App Tabs & Solver -->
     <string name="tab_scanner">Scanner</string>
     <string name="tab_validation">Adjust</string>
     <string name="tab_player">3D Solve</string>

@@ -2,6 +2,7 @@ package com.cubix.solver.ui.screens
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -9,6 +10,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -20,6 +22,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.cubix.solver.R
 import com.cubix.solver.config.AppConfig
+import com.cubix.solver.domain.model.ProPattern
 import com.cubix.solver.domain.model.TurnDirection
 import com.cubix.solver.ui.gl.Cube3DView
 import com.cubix.solver.ui.viewmodel.CubeUiState
@@ -33,13 +36,21 @@ fun SolutionPlayerScreen(
     onRestart: () -> Unit,
     onSpeedChange: (Float) -> Unit,
     onJumpToStep: (Int) -> Unit,
-    onAnimationFinished: () -> Unit
+    onAnimationFinished: () -> Unit,
+    onSelectPattern: (ProPattern) -> Unit,
+    onSolveCompleted: () -> Unit
 ) {
+    LaunchedEffect(state.currentStep, state.totalMoves, state.solutionPlan) {
+        if (state.totalMoves > 0 && state.currentStep >= state.totalMoves) {
+            onSolveCompleted()
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Box(
             modifier = Modifier
@@ -63,7 +74,7 @@ fun SolutionPlayerScreen(
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
-                modifier = Modifier.padding(14.dp),
+                modifier = Modifier.padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -74,7 +85,7 @@ fun SolutionPlayerScreen(
                             state.remainingMoves,
                             state.totalMoves
                         ),
-                        style = MaterialTheme.typography.titleLarge,
+                        style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.Monospace
                     )
@@ -82,7 +93,7 @@ fun SolutionPlayerScreen(
                     Text(
                         text = state.nextMove?.description(state.language)
                             ?: stringResource(R.string.cube_solved),
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -114,19 +125,19 @@ fun SolutionPlayerScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            FilledTonalIconButton(onClick = onRestart, modifier = Modifier.size(48.dp)) {
+            FilledTonalIconButton(onClick = onRestart, modifier = Modifier.size(46.dp)) {
                 Icon(Icons.Default.Replay, contentDescription = stringResource(R.string.restart))
             }
             FilledTonalIconButton(
                 onClick = onPrev,
                 enabled = state.currentStep > 0 && state.activeAnimation == null,
-                modifier = Modifier.size(48.dp)
+                modifier = Modifier.size(46.dp)
             ) {
                 Icon(Icons.Default.SkipPrevious, contentDescription = stringResource(R.string.previous_move))
             }
             Button(
                 onClick = onTogglePlay,
-                modifier = Modifier.weight(1f).height(48.dp)
+                modifier = Modifier.weight(1f).height(46.dp)
             ) {
                 Icon(
                     imageVector = if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
@@ -138,24 +149,78 @@ fun SolutionPlayerScreen(
             FilledTonalIconButton(
                 onClick = onNext,
                 enabled = state.currentStep < state.totalMoves && state.activeAnimation == null,
-                modifier = Modifier.size(48.dp)
+                modifier = Modifier.size(46.dp)
             ) {
                 Icon(Icons.Default.SkipNext, contentDescription = stringResource(R.string.next_move))
             }
         }
 
+        // Speed Slider with Pro > 1.5x indicator
         Column {
-            Text(
-                text = stringResource(R.string.speed_label, state.speedMultiplier),
-                style = MaterialTheme.typography.labelMedium,
-                fontFamily = FontFamily.Monospace
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(R.string.speed_label, state.speedMultiplier),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontFamily = FontFamily.Monospace
+                )
+                if (!state.hasProAccess) {
+                    Text(
+                        text = stringResource(R.string.speed_pro_locked),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
             Slider(
                 value = state.speedMultiplier,
                 onValueChange = onSpeedChange,
                 valueRange = AppConfig.Animation.MIN_SPEED_MULTIPLIER..AppConfig.Animation.MAX_SPEED_MULTIPLIER,
                 steps = 10
             )
+        }
+
+        // Pro Special 3D Patterns Row
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.pro_patterns_title),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                items(ProPattern.entries) { pattern ->
+                    val labelRes = when (pattern) {
+                        ProPattern.CHECKERBOARD -> R.string.pattern_checkerboard
+                        ProPattern.CUBE_IN_CUBE -> R.string.pattern_cube_in_cube
+                        ProPattern.SUPERFLIP -> R.string.pattern_superflip
+                        ProPattern.CROSS -> R.string.pattern_cross
+                    }
+                    AssistChip(
+                        onClick = { onSelectPattern(pattern) },
+                        label = { Text(stringResource(labelRes), style = MaterialTheme.typography.labelSmall) },
+                        leadingIcon = if (!state.hasProAccess) {
+                            {
+                                Icon(
+                                    imageVector = Icons.Default.Lock,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        } else null
+                    )
+                }
+            }
         }
 
         val moves = state.solutionPlan?.moves.orEmpty()

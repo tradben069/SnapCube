@@ -4,6 +4,7 @@ import com.cubix.solver.config.AppConfig
 import com.cubix.solver.domain.model.CubeColor
 import com.cubix.solver.domain.model.CubeMove
 import com.cubix.solver.domain.model.FaceType
+import com.cubix.solver.domain.model.ProPattern
 import com.cubix.solver.domain.model.TurnDirection
 import kotlin.random.Random
 
@@ -154,6 +155,23 @@ class CubeSolver {
         val initialColors = state.map { CubeColor.fromChar(it) }
         val solutionMoves = optimizeMoves(scramble.reversed().map { it.inverse() })
         return buildPlan(initialColors, solutionMoves, scramble)
+    }
+
+    /**
+     * Builds an animated 3D plan starting from a solved cube into an iconic Pro pattern.
+     */
+    fun createPatternPlan(pattern: ProPattern): SolutionPlan {
+        val solvedColors = CubeValidator.SOLVED_STATE.map { CubeColor.fromChar(it) }
+        val moves = pattern.alg.trim().split(Regex("\\s+")).mapNotNull { token ->
+            val face = FaceType.entries.firstOrNull { it.code == token.firstOrNull() } ?: return@mapNotNull null
+            val dir = when (token.drop(1)) {
+                "'" -> TurnDirection.CCW
+                "2" -> TurnDirection.DOUBLE
+                else -> TurnDirection.CW
+            }
+            CubeMove(face, dir)
+        }
+        return buildPlan(solvedColors, moves, moves)
     }
 
     /**
@@ -424,6 +442,27 @@ class CubeSolver {
         TurnDirection.CW -> 1
         TurnDirection.DOUBLE -> 2
         TurnDirection.CCW -> 3
+    }
+
+    /**
+     * Builds an animated 3D plan starting from a solved cube into a Pro special pattern
+     * (Checkerboard, Cube-in-Cube, Superflip, or 6-Face Cross).
+     */
+    fun createSpecialPatternPlan(pattern: com.cubix.solver.domain.model.ProPattern): SolutionPlan {
+        val solved = List(AppConfig.TOTAL_FACELETS) {
+            AppConfig.STANDARD_CAPTURE_ORDER[it / 9].defaultColor
+        }
+        val moves = pattern.notation.trim().split(Regex("\\s+")).mapNotNull { token ->
+            if (token.isEmpty()) return@mapNotNull null
+            val face = FaceType.entries.firstOrNull { it.code == token[0] } ?: return@mapNotNull null
+            val dir = when {
+                token.endsWith("'") -> TurnDirection.CCW
+                token.endsWith("2") -> TurnDirection.DOUBLE
+                else -> TurnDirection.CW
+            }
+            CubeMove(face, dir)
+        }
+        return buildPlan(solved, moves, moves)
     }
 
     private fun buildPlan(

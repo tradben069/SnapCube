@@ -11,7 +11,16 @@ enum class AppLanguage(val tag: String, val nativeName: String, val isRtl: Boole
 
     companion object {
         fun fromTag(tag: String?): AppLanguage =
-            entries.firstOrNull { it.tag == tag } ?: FR
+            entries.firstOrNull { it.tag.equals(tag, ignoreCase = true) } ?: EN
+
+        /**
+         * Resolves Android system language tag (e.g., "fr-FR", "ar-EG") to a supported language,
+         * defaulting strictly to English ('en') when unsupported.
+         */
+        fun fromSystemTag(rawTag: String?): AppLanguage {
+            val base = rawTag?.lowercase()?.substringBefore('-')?.substringBefore('_')
+            return entries.firstOrNull { it.tag == base } ?: EN
+        }
     }
 }
 
@@ -365,9 +374,33 @@ enum class CaptureMethod {
     THREE_FACES
 }
 
+enum class BillingErrorKind {
+    STORE_UNAVAILABLE,
+    PRODUCT_NOT_FOUND,
+    PURCHASE_FAILED,
+    RESTORE_EMPTY,
+    RESTORE_FAILED
+}
+
+enum class ProFeatureReason {
+    GENERAL,
+    FAST_SPEED,
+    SPECIAL_PATTERNS,
+    PREMIUM_THEMES
+}
+
+enum class ProPattern(val notation: String) {
+    CHECKERBOARD("U2 D2 R2 L2 F2 B2"),
+    CUBE_IN_CUBE("F L F U' R U F2 L2 U' L' B D' B' L2 U"),
+    SUPERFLIP("U R2 F B R B2 R U2 L B2 R U' D' R2 F R' L B2 U2 F2"),
+    CROSS("U F B' L2 U2 L2 F' B U2 L2 U")
+}
+
 enum class AppScreen {
-    LOGIN,
+    SPLASH,
+    LANGUAGE_ONBOARDING,
     SCANNER,
     VALIDATION,
-    PLAYER
+    PLAYER,
+    SETTINGS
 }

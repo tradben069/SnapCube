@@ -215,4 +215,12 @@ object AppConfig {
     )
 
     val GL_CORE_COLOR = floatArrayOf(0.08f, 0.10f, 0.13f, 1f)
+
+    // Hybrid Freemium Monetization (Google Play Billing one-time lifetime + AdMob caps)
+    object Monetization {
+        const val PRO_PRODUCT_ID = "pro_version_lifetime"
+        const val FREE_MAX_SPEED_MULTIPLIER = 1.5f
+        const val INTERSTITIAL_MIN_SOLVES = 3
+        const val INTERSTITIAL_MIN_INTERVAL_MS = 180_000L // 3 minutes
+    }
 }

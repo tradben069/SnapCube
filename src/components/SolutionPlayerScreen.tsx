@@ -4,6 +4,8 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  Crown,
+  Lock,
   Pause,
   Play,
   RotateCcw,
@@ -12,32 +14,47 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import { APP_CONFIG, FaceCode } from '../config/appConfig';
-import { getMoveDescription, SolveResult } from '../engine/cubeSolver';
+import { getMoveDescription, ProPatternId, SolveResult } from '../engine/cubeSolver';
 import { Language, TRANSLATIONS } from '../i18n/translations';
+import { ProFeatureReason } from './ProUpgradeModal';
 import {
   ActiveSliceAnimation,
   CameraPreset,
   Cube3DViewport,
 } from './Cube3DViewport';
 
+const FREE_MAX_SPEED = 1.5;
+
 interface SolutionPlayerScreenProps {
   lang: Language;
   isDark: boolean;
+  isProUser: boolean;
+  sessionRewardUnlocked: boolean;
   solution: SolveResult | null;
   fallbackFacelets: FaceCode[];
   onLaunchDemo: () => void;
+  onLaunchPattern: (patternId: ProPatternId) => void;
+  onRequestProFeature: (reason: ProFeatureReason) => void;
+  onSolveCompleted: () => void;
   onGoToScanner: () => void;
 }
 
 export const SolutionPlayerScreen: React.FC<SolutionPlayerScreenProps> = ({
   lang,
   isDark,
+  isProUser,
+  sessionRewardUnlocked,
   solution,
   fallbackFacelets,
   onLaunchDemo,
+  onLaunchPattern,
+  onRequestProFeature,
+  onSolveCompleted,
   onGoToScanner,
 }) => {
   const t = TRANSLATIONS[lang];
+  const f = t.freemium;
+  const hasProAccess = isProUser || sessionRewardUnlocked;
 
   const [currentStep, setCurrentStep] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -55,6 +72,7 @@ export const SolutionPlayerScreen: React.FC<SolutionPlayerScreenProps> = ({
   const pendingStepRef = useRef<number | null>(null);
   const playPauseTimerRef = useRef<number | null>(null);
   const activeStepBtnRef = useRef<HTMLButtonElement | null>(null);
+  const notifiedCompletionRef = useRef(false);
 
   const totalMoves = solution?.moves.length ?? 0;
   const remainingMoves = Math.max(0, totalMoves - currentStep);
@@ -73,6 +91,7 @@ export const SolutionPlayerScreen: React.FC<SolutionPlayerScreenProps> = ({
     setIsPlaying(false);
     setActiveAnim(null);
     pendingStepRef.current = null;
+    notifiedCompletionRef.current = false;
     if (playPauseTimerRef.current) {
       window.clearTimeout(playPauseTimerRef.current);
       playPauseTimerRef.current = null;
@@ -123,10 +142,31 @@ export const SolutionPlayerScreen: React.FC<SolutionPlayerScreenProps> = ({
     setActiveAnim(null);
     if (targetStep !== null) {
       setCurrentStep(targetStep);
-      if (targetStep >= totalMoves) {
+      if (targetStep >= totalMoves && totalMoves > 0) {
         setIsPlaying(false);
+        if (!notifiedCompletionRef.current) {
+          notifiedCompletionRef.current = true;
+          onSolveCompleted();
+        }
       }
     }
+  };
+
+  const handleSpeedChange = (nextSpeed: number) => {
+    if (!hasProAccess && nextSpeed > FREE_MAX_SPEED) {
+      setSpeedMultiplier(FREE_MAX_SPEED);
+      onRequestProFeature('speed');
+      return;
+    }
+    setSpeedMultiplier(nextSpeed);
+  };
+
+  const handleSelectPattern = (patternId: ProPatternId) => {
+    if (!hasProAccess) {
+      onRequestProFeature('patterns');
+      return;
+    }
+    onLaunchPattern(patternId);
   };
 
   const handleStepForward = () => {
@@ -151,6 +191,7 @@ export const SolutionPlayerScreen: React.FC<SolutionPlayerScreenProps> = ({
     setIsPlaying(false);
     setActiveAnim(null);
     pendingStepRef.current = null;
+    notifiedCompletionRef.current = false;
     setCurrentStep(0);
   };
 
@@ -164,6 +205,7 @@ export const SolutionPlayerScreen: React.FC<SolutionPlayerScreenProps> = ({
   const handleTogglePlay = () => {
     if (!solution || totalMoves === 0) return;
     if (currentStep >= totalMoves) {
+      notifiedCompletionRef.current = false;
       setCurrentStep(0);
       setIsPlaying(true);
       return;
@@ -391,7 +433,7 @@ export const SolutionPlayerScreen: React.FC<SolutionPlayerScreenProps> = ({
                     </button>
                   </div>
 
-                  {/* Speed Slider (0.25x to 3.0x) */}
+                  {/* Speed Slider (0.25x to 3.0x, >1.5x Pro / Rewarded) */}
                   <div className="md:col-span-4 space-y-1">
                     <div className="flex items-center justify-between text-xs">
                       <span className="font-medium text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
@@ -408,19 +450,63 @@ export const SolutionPlayerScreen: React.FC<SolutionPlayerScreenProps> = ({
                       max={APP_CONFIG.ANIMATION.MAX_SPEED}
                       step={APP_CONFIG.ANIMATION.SPEED_STEP}
                       value={speedMultiplier}
-                      onChange={(e) => setSpeedMultiplier(parseFloat(e.target.value))}
+                      onChange={(e) => handleSpeedChange(parseFloat(e.target.value))}
                       aria-label={t.player.speedLabel}
                       className="w-full accent-blue-600 cursor-pointer"
                     />
-                    <div className="flex justify-between text-[10px] text-slate-400 dark:text-slate-500">
+                    <div className="flex items-center justify-between text-[10px] text-slate-400 dark:text-slate-500">
                       <span>0.25× ({t.player.slowHint})</span>
-                      <span>3.0× ({t.player.fastHint})</span>
+                      {!hasProAccess ? (
+                        <button
+                          type="button"
+                          onClick={() => onRequestProFeature('speed')}
+                          className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400 font-semibold hover:underline cursor-pointer"
+                        >
+                          <Lock className="w-2.5 h-2.5" />
+                          <span>3.0× Pro</span>
+                        </button>
+                      ) : (
+                        <span>3.0× ({t.player.fastHint})</span>
+                      )}
                     </div>
                   </div>
                 </div>
 
-                {/* Row 2: Horizontal Interactive Timeline (LazyRow equivalent) */}
-                <div className="pt-3 border-t border-slate-100 dark:border-slate-800/80">
+                {/* Row 2: Special 3D Cube Patterns (Pro / 1-Session Rewarded Unlock) */}
+                <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                    <Crown className="w-3.5 h-3.5 text-amber-500" />
+                    <span>{f.patternsSectionTitle}</span>
+                    {!hasProAccess && (
+                      <span className="text-[10px] font-medium text-amber-600 dark:text-amber-400">
+                        · {f.patternsLockedTag}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {(
+                      [
+                        { id: 'checkerboard', label: f.patternCheckerboard },
+                        { id: 'cube_in_cube', label: f.patternCubeInCube },
+                        { id: 'superflip', label: f.patternSuperflip },
+                        { id: 'cross', label: f.patternCross },
+                      ] as const
+                    ).map((pat) => (
+                      <button
+                        key={pat.id}
+                        type="button"
+                        onClick={() => handleSelectPattern(pat.id)}
+                        className="min-h-[32px] px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-semibold text-slate-700 dark:text-slate-200 flex items-center gap-1.5 transition-colors cursor-pointer"
+                      >
+                        {!hasProAccess && <Lock className="w-3 h-3 text-amber-500 shrink-0" />}
+                        <span>{pat.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Row 3: Horizontal Interactive Timeline (LazyRow equivalent) */}
+                <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800/80">
                   <div className="flex items-center justify-between mb-2 text-[11px] text-slate-500 dark:text-slate-400">
                     <span className="font-medium">{t.player.timelineTitle}</span>
                     {solution.scrambleNotation && (

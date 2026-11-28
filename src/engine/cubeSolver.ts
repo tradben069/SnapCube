@@ -252,3 +252,37 @@ export function generateRandomScramble(length = APP_CONFIG.ANIMATION.DEMO_SCRAMB
     scrambleNotation,
   };
 }
+
+export type ProPatternId = 'checkerboard' | 'cube_in_cube' | 'superflip' | 'cross';
+
+const PRO_PATTERN_ALGORITHMS: Record<ProPatternId, string> = {
+  checkerboard: 'U2 D2 R2 L2 F2 B2',
+  cube_in_cube: "F L F U' R U F2 L2 U' L' B D' B' L2 U",
+  superflip: "U R2 F B R B2 R U2 L B2 R U' D' R2 F R' L B2 U2 F2",
+  cross: "U F B' L2 U2 L2 F' B U2 L2 U",
+};
+
+/**
+ * Builds a step-by-step animated 3D plan starting from a solved cube into an iconic Rubik's pattern.
+ */
+export function createSpecialPatternPlan(patternId: ProPatternId): SolveResult {
+  const alg = PRO_PATTERN_ALGORITHMS[patternId];
+  const tokens = alg.split(/\s+/);
+  const moves = tokens.map((tok, i) => parseMoveNotation(tok, i));
+  const simCube = new Cube();
+  const initialState = simCube.asString().split('') as FaceCode[];
+  const statesByStep: FaceCode[][] = [initialState];
+
+  for (const m of moves) {
+    simCube.move(m.notation);
+    statesByStep.push(simCube.asString().split('') as FaceCode[]);
+  }
+
+  return {
+    initialState,
+    moves,
+    statesByStep,
+    scrambleNotation: alg,
+  };
+}
+

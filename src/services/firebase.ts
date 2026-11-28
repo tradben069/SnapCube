@@ -1,17 +1,21 @@
 import { initializeApp } from 'firebase/app';
 import {
+  deleteUser,
   getAuth,
   GoogleAuthProvider,
   onAuthStateChanged,
+  reauthenticateWithPopup,
   signInWithPopup,
   signOut,
   User,
 } from 'firebase/auth';
 import {
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocFromServer,
+  getDocs,
   getFirestore,
   limit,
   onSnapshot,
@@ -112,6 +116,26 @@ export interface SavedSolveDoc {
   moveCount: number;
 }
 
+export type AuthErrorCode = 'cancelled' | 'network' | 'unknown';
+
+export function classifyAuthError(error: unknown): AuthErrorCode {
+  const code =
+    typeof error === 'object' && error !== null && 'code' in error
+      ? String((error as { code?: unknown }).code ?? '')
+      : '';
+  if (
+    code === 'auth/popup-closed-by-user' ||
+    code === 'auth/cancelled-popup-request' ||
+    code === 'auth/user-cancelled'
+  ) {
+    return 'cancelled';
+  }
+  if (code === 'auth/network-request-failed' || code === 'auth/timeout') {
+    return 'network';
+  }
+  return 'unknown';
+}
+
 export async function signInWithGoogle(): Promise<User> {
   const cred = await signInWithPopup(auth, googleProvider);
   return cred.user;
@@ -119,6 +143,56 @@ export async function signInWithGoogle(): Promise<User> {
 
 export async function signOutUser(): Promise<void> {
   await signOut(auth);
+}
+
+/**
+ * Google Play compliant permanent account deletion:
+ * 1) Deletes all subcollection solve records (while /users/{uid} still exists per firestore.rules)
+ * 2) Deletes the user profile document /users/{uid}
+ * 3) Deletes the Firebase Auth account (re-authenticating via Google popup if required)
+ */
+export async function deleteUserAccount(user: User): Promise<void> {
+  const uid = user.uid;
+  const solvesPath = `users/${uid}/solves`;
+  const userPath = `users/${uid}`;
+
+  try {
+    const solvesQuery = query(collection(db, 'users', uid, 'solves'), where('uid', '==', uid));
+    const snap = await getDocs(solvesQuery);
+    for (const d of snap.docs) {
+      await deleteDoc(doc(db, 'users', uid, 'solves', d.id));
+    }
+  } catch (error) {
+    // Continue even if profile/solves didn't exist yet
+    const msg = error instanceof Error ? error.message : String(error);
+    if (!msg.includes('not-found') && !msg.includes('permission-denied')) {
+      handleFirestoreError(error, OperationType.DELETE, solvesPath);
+    }
+  }
+
+  try {
+    await deleteDoc(doc(db, 'users', uid));
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    if (!msg.includes('not-found') && !msg.includes('permission-denied')) {
+      handleFirestoreError(error, OperationType.DELETE, userPath);
+    }
+  }
+
+  try {
+    await deleteUser(user);
+  } catch (error) {
+    const code =
+      typeof error === 'object' && error !== null && 'code' in error
+        ? String((error as { code?: unknown }).code ?? '')
+        : '';
+    if (code === 'auth/requires-recent-login') {
+      await reauthenticateWithPopup(user, googleProvider);
+      await deleteUser(user);
+      return;
+    }
+    throw error;
+  }
 }
 
 export function subscribeAuth(cb: (user: User | null) => void): () => void {

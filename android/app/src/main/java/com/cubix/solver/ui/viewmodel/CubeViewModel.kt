@@ -1,16 +1,24 @@
 package com.cubix.solver.ui.viewmodel
 
+import android.app.Activity
+import android.app.Application
 import android.graphics.Bitmap
-import androidx.lifecycle.ViewModel
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.cubix.solver.CubixApplication
+import com.cubix.solver.R
 import com.cubix.solver.config.AppConfig
+import com.cubix.solver.data.billing.ProPurchaseEvent
 import com.cubix.solver.domain.model.AppLanguage
 import com.cubix.solver.domain.model.AppScreen
+import com.cubix.solver.domain.model.BillingErrorKind
 import com.cubix.solver.domain.model.CaptureMethod
 import com.cubix.solver.domain.model.CornerShotSpec
 import com.cubix.solver.domain.model.CubeColor
 import com.cubix.solver.domain.model.CubeMove
 import com.cubix.solver.domain.model.FaceType
+import com.cubix.solver.domain.model.ProFeatureReason
+import com.cubix.solver.domain.model.ProPattern
 import com.cubix.solver.domain.model.ValidationReport
 import com.cubix.solver.domain.solver.CubeSolver
 import com.cubix.solver.domain.solver.CubeValidator
@@ -24,17 +32,26 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 data class CubeUiState(
-    val currentScreen: AppScreen = AppScreen.LOGIN,
-    val isAuthenticated: Boolean = false,
-    val isGuest: Boolean = false,
-    val accountName: String = "",
+    val currentScreen: AppScreen = AppScreen.SPLASH,
+    val previousMainScreen: AppScreen = AppScreen.SCANNER,
+    val hasCompletedLanguageOnboarding: Boolean = false,
+    val detectedSystemLanguage: AppLanguage = AppLanguage.EN,
+    val isProUser: Boolean = false,
+    val isRewardedSessionUnlocked: Boolean = false,
+    val formattedProPrice: String? = null,
+    val isBillingBusy: Boolean = false,
+    val billingError: BillingErrorKind? = null,
+    val proStatusMessageRes: Int? = null,
+    val showProModal: Boolean = false,
+    val proModalReason: ProFeatureReason = ProFeatureReason.GENERAL,
     val isDarkTheme: Boolean = true,
-    val language: AppLanguage = AppLanguage.FR,
+    val language: AppLanguage = AppLanguage.EN,
     val captureMethod: CaptureMethod = CaptureMethod.SINGLE_FACE,
     val activeGuidedIndex: Int = 0,
     val activeShotIndex: Int = 0,
@@ -57,6 +74,7 @@ data class CubeUiState(
     val speedMultiplier: Float = AppConfig.Animation.DEFAULT_SPEED_MULTIPLIER,
     val activeAnimation: Pair<CubeMove, Boolean>? = null
 ) {
+    val hasProAccess: Boolean get() = isProUser || isRewardedSessionUnlocked
     val activeScanFace: FaceType get() = AppConfig.GUIDED_CAPTURE_ORDER[activeGuidedIndex.coerceIn(0, AppConfig.FACE_COUNT - 1)]
     val activeShot: CornerShotSpec get() = AppConfig.CORNER_SHOTS[activeShotIndex.coerceIn(0, AppConfig.CORNER_SHOT_COUNT - 1)]
     val allFacesCaptured: Boolean get() = capturedFaces.size == AppConfig.FACE_COUNT
@@ -70,63 +88,258 @@ data class CubeUiState(
         get() = solutionPlan?.moves?.getOrNull(currentStep)
 }
 
-class CubeViewModel(
-    private val colorDetector: ColorDetector = ColorDetector(),
-    private val validator: CubeValidator = CubeValidator(),
-    private val solver: CubeSolver = CubeSolver()
-) : ViewModel() {
+class CubeViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val cubixApp = application as CubixApplication
+    private val preferencesRepository = cubixApp.preferencesRepository
+    private val proBillingManager = cubixApp.proBillingManager
+    private val adMobManager = cubixApp.adMobManager
+
+    private val colorDetector = ColorDetector()
+    private val validator = CubeValidator()
+    private val solver = CubeSolver()
+
+    /** Global reactive Pro entitlement exposed directly from ProBillingManager */
+    val isProUser: StateFlow<Boolean> = proBillingManager.isProUser
 
     private val _uiState = MutableStateFlow(CubeUiState())
     val uiState: StateFlow<CubeUiState> = _uiState.asStateFlow()
 
     private var pendingStep: Int? = null
     private var autoPlayJob: Job? = null
+    private var pendingProPattern: ProPattern? = null
+    private var pendingProSpeed: Float? = null
+    private var lastCompletedPlanRef: SolutionPlan? = null
 
-    fun restorePreferences(name: String, isGuest: Boolean, language: AppLanguage, isDark: Boolean) {
-        val loggedIn = name.isNotBlank()
+    init {
+        observeBillingState()
+        bootstrapFrictionlessStartup()
+    }
+
+    private fun observeBillingState() {
+        viewModelScope.launch {
+            combine(
+                proBillingManager.isProUser,
+                proBillingManager.formattedProPrice,
+                proBillingManager.isBusy
+            ) { isPro, price, busy ->
+                Triple(isPro, price, busy)
+            }.collect { (isPro, price, busy) ->
+                _uiState.update { state ->
+                    state.copy(
+                        isProUser = isPro,
+                        formattedProPrice = price,
+                        isBillingBusy = busy
+                    )
+                }
+            }
+        }
+    }
+
+    /**
+     * Frictionless Startup Flow:
+     * - First launch ONLY: show clean LanguageOnboardingScreen (auto-detected OS language, English fallback).
+     * - Subsequent launches: enter main SCANNER screen directly with zero login wall.
+     */
+    private fun bootstrapFrictionlessStartup() {
+        viewModelScope.launch {
+            val prefs = preferencesRepository.loadInitialPreferences()
+            _uiState.update {
+                it.copy(
+                    hasCompletedLanguageOnboarding = prefs.hasCompletedLanguageOnboarding,
+                    detectedSystemLanguage = prefs.detectedSystemLanguage,
+                    language = prefs.selectedLanguage,
+                    isDarkTheme = prefs.isDarkTheme,
+                    isProUser = prefs.isProUser || proBillingManager.isProUser.value,
+                    currentScreen = if (prefs.hasCompletedLanguageOnboarding) {
+                        AppScreen.SCANNER
+                    } else {
+                        AppScreen.LANGUAGE_ONBOARDING
+                    }
+                )
+            }
+        }
+    }
+
+    fun selectLanguage(lang: AppLanguage) {
+        _uiState.update { it.copy(language = lang) }
+        viewModelScope.launch {
+            if (_uiState.value.hasCompletedLanguageOnboarding) {
+                preferencesRepository.saveLanguage(lang)
+            }
+        }
+    }
+
+    fun confirmLanguageOnboarding() {
+        val chosenLang = _uiState.value.language
+        viewModelScope.launch {
+            preferencesRepository.completeLanguageOnboarding(chosenLang)
+            _uiState.update {
+                it.copy(
+                    hasCompletedLanguageOnboarding = true,
+                    currentScreen = AppScreen.SCANNER
+                )
+            }
+        }
+    }
+
+    fun toggleTheme() {
+        val nextDark = !_uiState.value.isDarkTheme
+        _uiState.update { it.copy(isDarkTheme = nextDark) }
+        viewModelScope.launch {
+            preferencesRepository.saveDarkTheme(nextDark)
+        }
+    }
+
+    fun openProModal(reason: ProFeatureReason = ProFeatureReason.GENERAL) {
         _uiState.update {
             it.copy(
-                accountName = name,
-                isAuthenticated = loggedIn,
-                isGuest = !loggedIn && isGuest,
-                language = language,
-                isDarkTheme = isDark,
-                currentScreen = if (loggedIn || isGuest) AppScreen.SCANNER else AppScreen.LOGIN
+                showProModal = true,
+                proModalReason = reason,
+                billingError = null,
+                proStatusMessageRes = null
             )
         }
     }
 
-    fun signInLocal(name: String) {
-        val clean = name.trim().ifEmpty { "Cubix" }
+    fun dismissProModal() {
+        pendingProPattern = null
+        pendingProSpeed = null
         _uiState.update {
             it.copy(
-                accountName = clean,
-                isAuthenticated = true,
-                isGuest = false,
-                currentScreen = AppScreen.SCANNER
+                showProModal = false,
+                billingError = null,
+                proStatusMessageRes = null
             )
         }
     }
 
-    fun continueAsGuest() {
-        _uiState.update {
-            it.copy(
-                accountName = "",
-                isAuthenticated = false,
-                isGuest = true,
-                currentScreen = AppScreen.SCANNER
-            )
+    fun purchasePro(activity: Activity) {
+        _uiState.update { it.copy(billingError = null, proStatusMessageRes = null) }
+        proBillingManager.launchProPurchase(activity) { event ->
+            handleBillingEvent(event, closeModalOnSuccess = true)
         }
     }
 
-    fun signOut() {
+    fun restorePurchases() {
+        _uiState.update { it.copy(billingError = null, proStatusMessageRes = null) }
+        proBillingManager.restorePurchases { event ->
+            handleBillingEvent(event, closeModalOnSuccess = true)
+        }
+    }
+
+    private fun handleBillingEvent(event: ProPurchaseEvent, closeModalOnSuccess: Boolean) {
+        when (event) {
+            ProPurchaseEvent.Purchased -> {
+                _uiState.update {
+                    it.copy(
+                        isProUser = true,
+                        billingError = null,
+                        proStatusMessageRes = R.string.pro_purchase_success,
+                        showProModal = if (closeModalOnSuccess) false else it.showProModal
+                    )
+                }
+                applyPendingProAction()
+            }
+            ProPurchaseEvent.Restored -> {
+                _uiState.update {
+                    it.copy(
+                        isProUser = true,
+                        billingError = null,
+                        proStatusMessageRes = R.string.pro_restore_success,
+                        showProModal = if (closeModalOnSuccess) false else it.showProModal
+                    )
+                }
+                applyPendingProAction()
+            }
+            ProPurchaseEvent.Cancelled -> {
+                _uiState.update { it.copy(billingError = null) }
+            }
+            is ProPurchaseEvent.Error -> {
+                _uiState.update {
+                    it.copy(
+                        billingError = event.kind,
+                        proStatusMessageRes = null
+                    )
+                }
+            }
+        }
+    }
+
+    fun watchRewardedAdForSession(activity: Activity) {
+        _uiState.update { it.copy(billingError = null, proStatusMessageRes = null) }
+        adMobManager.showRewardedAd(
+            activity = activity,
+            onRewardEarned = {
+                _uiState.update {
+                    it.copy(
+                        isRewardedSessionUnlocked = true,
+                        showProModal = false,
+                        proStatusMessageRes = R.string.pro_session_unlocked
+                    )
+                }
+                applyPendingProAction()
+            },
+            onUnavailable = {
+                _uiState.update {
+                    it.copy(proStatusMessageRes = R.string.pro_rewarded_unavailable)
+                }
+            }
+        )
+    }
+
+    private fun applyPendingProAction() {
+        val pattern = pendingProPattern
+        val speed = pendingProSpeed
+        pendingProPattern = null
+        pendingProSpeed = null
+        if (speed != null) {
+            _uiState.update {
+                it.copy(
+                    speedMultiplier = speed.coerceIn(
+                        AppConfig.Animation.MIN_SPEED_MULTIPLIER,
+                        AppConfig.Animation.MAX_SPEED_MULTIPLIER
+                    )
+                )
+            }
+        }
+        if (pattern != null) {
+            launchSpecialPatternInternal(pattern)
+        }
+    }
+
+    fun onSolveCompleted(activity: Activity) {
+        val currentPlan = _uiState.value.solutionPlan ?: return
+        if (currentPlan === lastCompletedPlanRef) return
+        lastCompletedPlanRef = currentPlan
+        if (!_uiState.value.isProUser) {
+            adMobManager.maybeShowInterstitialAfterSolve(activity)
+        }
+    }
+
+    fun openSettings() {
         stopPlayback()
         _uiState.update {
+            val prev = if (it.currentScreen in setOf(AppScreen.SCANNER, AppScreen.VALIDATION, AppScreen.PLAYER)) {
+                it.currentScreen
+            } else {
+                it.previousMainScreen
+            }
             it.copy(
-                accountName = "",
-                isAuthenticated = false,
-                isGuest = false,
-                currentScreen = AppScreen.LOGIN
+                previousMainScreen = prev,
+                currentScreen = AppScreen.SETTINGS,
+                billingError = null,
+                proStatusMessageRes = null
+            )
+        }
+    }
+
+    fun closeSettings() {
+        _uiState.update {
+            it.copy(
+                currentScreen = it.previousMainScreen,
+                billingError = null,
+                proStatusMessageRes = null
             )
         }
     }
@@ -135,10 +348,6 @@ class CubeViewModel(
         stopPlayback()
         _uiState.update { it.copy(currentScreen = screen) }
     }
-
-    fun toggleTheme() = _uiState.update { it.copy(isDarkTheme = !it.isDarkTheme) }
-
-    fun selectLanguage(lang: AppLanguage) = _uiState.update { it.copy(language = lang) }
 
     fun selectCaptureMethod(method: CaptureMethod) = _uiState.update {
         it.copy(captureMethod = method)
@@ -301,6 +510,7 @@ class CubeViewModel(
 
     fun launchDemoMode() {
         stopPlayback()
+        lastCompletedPlanRef = null
         viewModelScope.launch {
             _uiState.update { it.copy(isSolving = true) }
             val plan = withContext(Dispatchers.Default) { solver.createDemoScramble() }
@@ -325,12 +535,43 @@ class CubeViewModel(
         }
     }
 
+    fun selectSpecialPattern(pattern: ProPattern) {
+        if (!_uiState.value.hasProAccess) {
+            pendingProPattern = pattern
+            openProModal(ProFeatureReason.SPECIAL_PATTERNS)
+            return
+        }
+        launchSpecialPatternInternal(pattern)
+    }
+
+    private fun launchSpecialPatternInternal(pattern: ProPattern) {
+        stopPlayback()
+        lastCompletedPlanRef = null
+        viewModelScope.launch {
+            val plan = withContext(Dispatchers.Default) {
+                solver.createSpecialPatternPlan(pattern)
+            }
+            _uiState.update {
+                it.copy(
+                    facelets = plan.initialState,
+                    validation = validator.validate(plan.initialState),
+                    solutionPlan = plan,
+                    currentStep = 0,
+                    isPlaying = false,
+                    activeAnimation = null,
+                    currentScreen = AppScreen.PLAYER
+                )
+            }
+        }
+    }
+
     fun solveValidatedCube() {
         val report = _uiState.value.validation
         val canonical = report.canonicalStateString ?: return
         if (!report.isValid || report.isSolved) return
 
         stopPlayback()
+        lastCompletedPlanRef = null
         viewModelScope.launch {
             _uiState.update { it.copy(isSolving = true) }
             val plan = withContext(Dispatchers.Default) {
@@ -350,14 +591,19 @@ class CubeViewModel(
     }
 
     fun setSpeedMultiplier(speed: Float) {
-        _uiState.update {
-            it.copy(
-                speedMultiplier = speed.coerceIn(
-                    AppConfig.Animation.MIN_SPEED_MULTIPLIER,
-                    AppConfig.Animation.MAX_SPEED_MULTIPLIER
-                )
-            )
+        val clamped = speed.coerceIn(
+            AppConfig.Animation.MIN_SPEED_MULTIPLIER,
+            AppConfig.Animation.MAX_SPEED_MULTIPLIER
+        )
+        if (!_uiState.value.hasProAccess && clamped > AppConfig.Monetization.FREE_MAX_SPEED_MULTIPLIER) {
+            pendingProSpeed = clamped
+            _uiState.update {
+                it.copy(speedMultiplier = AppConfig.Monetization.FREE_MAX_SPEED_MULTIPLIER)
+            }
+            openProModal(ProFeatureReason.FAST_SPEED)
+            return
         }
+        _uiState.update { it.copy(speedMultiplier = clamped) }
     }
 
     fun togglePlayPause() {
@@ -367,6 +613,7 @@ class CubeViewModel(
             stopPlayback()
         } else {
             if (state.currentStep >= state.totalMoves) {
+                lastCompletedPlanRef = null
                 _uiState.update { it.copy(currentStep = 0) }
             }
             _uiState.update { it.copy(isPlaying = true) }
@@ -395,6 +642,7 @@ class CubeViewModel(
     fun restartSolution() {
         stopPlayback()
         pendingStep = null
+        lastCompletedPlanRef = null
         _uiState.update { it.copy(currentStep = 0, activeAnimation = null) }
     }
 

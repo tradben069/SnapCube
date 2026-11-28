@@ -1,11 +1,60 @@
 <resources>
     <string name="app_name">Cubix Solver</string>
-    <string name="login_title">Bienvenido a Cubix Solver</string>
-    <string name="login_subtitle">Inicia sesión para guardar tus preferencias o entra como invitado.</string>
-    <string name="login_name_label">Tu nombre o correo</string>
-    <string name="login_cta">Iniciar sesión</string>
-    <string name="login_guest">Continuar como invitado</string>
-    <string name="sign_out">Cerrar sesión</string>
+
+    <string name="onboarding_title">Elige tu idioma</string>
+    <string name="onboarding_subtitle">Preseleccionamos el idioma de tu dispositivo si es compatible. Puedes cambiarlo en Ajustes.</string>
+    <string name="onboarding_detected_badge">Detectado automáticamente</string>
+    <string name="onboarding_continue">Continuar</string>
+
+    <string name="go_pro_button">Hazte Pro</string>
+    <string name="pro_active_badge">Pro</string>
+    <string name="pro_status_active">Versión Pro de por vida activa</string>
+    <string name="pro_status_free">Versión Gratuita (con anuncios)</string>
+    <string name="pro_session_unlocked">Funciones Pro desbloqueadas para esta sesión</string>
+
+    <string name="pro_modal_title">Pásate a Cubix Pro</string>
+    <string name="pro_modal_subtitle">Un único pago de por vida en Google Play para eliminar todos los anuncios y desbloquear las funciones Pro.</string>
+    <string name="pro_locked_speed">Función Pro · Velocidad ultrarrápida (hasta 3.0×)</string>
+    <string name="pro_locked_patterns">Función Pro · Patrones 3D especiales</string>
+    <string name="pro_locked_themes">Función Pro · Temas visuales avanzados</string>
+    <string name="pro_benefit_no_ads">Cero anuncios (banner, intersticial y vídeo eliminados)</string>
+    <string name="pro_benefit_speed">Velocidad de animación 3D ultrarrápida (hasta 3.0×)</string>
+    <string name="pro_benefit_patterns">Patrones 3D especiales: Ajedrez, Cubo en Cubo, Superflip y Cruz</string>
+    <string name="pro_benefit_themes">Temas avanzados y sincronización automática con Google Play</string>
+    <string name="pro_one_time_tag">Pago único de por vida · Sin suscripción</string>
+    <string name="pro_cta_unlock_price">Desbloquear Pro de por vida · %1$s</string>
+    <string name="pro_cta_unlock_generic">Desbloquear Pro de por vida</string>
+    <string name="pro_watch_video_cta">Ver un vídeo · Desbloquear 1 sesión</string>
+    <string name="pro_watch_video_hint">Prueba la velocidad 3.0× y los patrones 3D gratis en esta sesión.</string>
+    <string name="pro_rewarded_unavailable">El vídeo se está cargando. Inténtalo de nuevo en unos segundos.</string>
+    <string name="pro_restore_button">Restaurar compras</string>
+    <string name="pro_restore_success">¡Tu compra Pro de por vida se ha restaurado!</string>
+    <string name="pro_purchase_success">¡Bienvenido a Cubix Pro! Todos los anuncios están desactivados.</string>
+    <string name="pro_err_store">Google Play Billing no está disponible. Comprueba tu conexión.</string>
+    <string name="pro_err_product">El producto pro_version_lifetime aún no está listo en Google Play.</string>
+    <string name="pro_err_purchase">No se pudo completar la compra. Inténtalo de nuevo.</string>
+    <string name="pro_err_restore_empty">No se encontró ninguna compra Pro en esta cuenta de Google Play.</string>
+    <string name="pro_err_restore_failed">No se pudieron restaurar las compras ahora.</string>
+    <string name="pro_legal_one_time">Compra única no consumible procesada por Google Play. Sin cargos recurrentes ni renovación automática.</string>
+    <string name="legal_privacy_policy">Política de privacidad</string>
+    <string name="legal_terms_of_use">Condiciones de uso</string>
+
+    <string name="pro_patterns_title">Patrones 3D Pro</string>
+    <string name="pattern_checkerboard">Ajedrez</string>
+    <string name="pattern_cube_in_cube">Cubo en Cubo</string>
+    <string name="pattern_superflip">Superflip</string>
+    <string name="pattern_cross">Cruz 6 caras</string>
+    <string name="speed_pro_locked">Velocidad &gt; 1.5× reservada Pro (o 1 vídeo bonificado)</string>
+
+    <string name="settings_title">Ajustes</string>
+    <string name="settings_back">Volver</string>
+    <string name="settings_pro_section">Versión Pro y compras</string>
+    <string name="settings_preferences_section">Preferencias</string>
+    <string name="settings_language">Idioma de la interfaz</string>
+    <string name="settings_theme">Tema oscuro</string>
+    <string name="settings_legal_section">Información legal</string>
+    <string name="settings_close">Cerrar</string>
+
     <string name="tab_scanner">Escáner</string>
     <string name="tab_validation">Ajustar</string>
     <string name="tab_player">Solución 3D</string>

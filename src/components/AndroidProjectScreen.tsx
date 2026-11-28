@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import JSZip from 'jszip';
 import { Check, Copy, Download, FileCode2, FolderTree } from 'lucide-react';
 import { ANDROID_CORE_FILES, AndroidSourceFile } from '../data/androidCoreFiles';
+import { ANDROID_MONETIZATION_FILES } from '../data/androidMonetizationFiles';
 import { ANDROID_UI_FILES } from '../data/androidUiFiles';
 import { Language, TRANSLATIONS } from '../i18n/translations';
 
@@ -9,7 +10,11 @@ interface AndroidProjectScreenProps {
   lang: Language;
 }
 
-const ALL_FILES: AndroidSourceFile[] = [...ANDROID_CORE_FILES, ...ANDROID_UI_FILES];
+const ALL_FILES: AndroidSourceFile[] = [
+  ...ANDROID_CORE_FILES,
+  ...ANDROID_MONETIZATION_FILES,
+  ...ANDROID_UI_FILES,
+];
 
 const CATEGORY_LABELS: Record<AndroidSourceFile['category'], Record<Language, string>> = {
   gradle: {
@@ -108,6 +113,21 @@ export const AndroidProjectScreen: React.FC<AndroidProjectScreenProps> = ({ lang
         zip.file(`CubixSolverAndroid/${file.path}`, file.content);
       }
       const readme = `# Cubix Solver — Android (Kotlin / Jetpack Compose / CameraX / OpenGL ES)
+
+## Architecture Freemium Hybride (Google Play Billing + AdMob)
+1. **Démarrage sans friction** : sélection de langue au premier lancement uniquement (Jetpack DataStore, détection locale système avec repli 'en'), puis accès direct au scanner / cube 3D sans compte obligatoire.
+2. **Google Play Billing (\`billing-ktx\`)** : configurez dans Google Play Console le produit unique non consommable :
+   - ID produit : \`pro_version_lifetime\` (achat perpétuel, synchronisé automatiquement via \`queryPurchasesAsync\`).
+3. **Google AdMob (\`play-services-ads\`)** :
+   - En mode **debug**, les IDs de test officiels Google AdMob sont préconfigurés automatiquement.
+   - En mode **release**, renseignez dans \`local.properties\` (ou vos secrets CI) :
+     - \`ADMOB_APP_ID=ca-app-pub-XXXXXXXXXXXXXXXX~YYYYYYYYYY\`
+     - \`ADMOB_BANNER_ID=ca-app-pub-XXXXXXXXXXXXXXXX/1111111111\`
+     - \`ADMOB_INTERSTITIAL_ID=ca-app-pub-XXXXXXXXXXXXXXXX/2222222222\`
+     - \`ADMOB_REWARDED_ID=ca-app-pub-XXXXXXXXXXXXXXXX/3333333333\`
+     - \`PRIVACY_POLICY_URL=https://votre-domaine.app/privacy\`
+     - \`TERMS_OF_SERVICE_URL=https://votre-domaine.app/terms\`
+   - Si \`isProUser == true\`, le SDK AdMob n'est jamais initialisé (zéro requête réseau publicitaire).
 
 ## Option 1 : Générer l'APK sur GitHub Actions
 1. Poussez ce dépôt sur GitHub.

@@ -20,6 +20,13 @@ export function isRtlLanguage(lang: Language): boolean {
   return lang === 'ar';
 }
 
+export function detectSystemLanguage(): Language {
+  if (typeof navigator === 'undefined') return 'en';
+  const raw = (navigator.languages?.[0] || navigator.language || 'en').toLowerCase();
+  const base = raw.split('-')[0] as Language;
+  return SUPPORTED_LANGUAGES.some((l) => l.code === base) ? base : 'en';
+}
+
 interface TranslationBundle {
   brand: string;
   colorNames: Record<FaceCode, string>;
@@ -36,7 +43,121 @@ interface TranslationBundle {
     savedSolves: string;
     noSavedSolves: string;
     authError: string;
+    authCancelled: string;
+    authNetworkError: string;
+    authSigningIn: string;
+    mandatoryGoogleNote: string;
     switchAccount: string;
+  };
+  onboarding: {
+    title: string;
+    subtitle: string;
+    systemDetected: string;
+    continueBtn: string;
+  };
+  paywall: {
+    title: string;
+    subtitle: string;
+    featureScan: string;
+    featureSolver: string;
+    featureMultiAngle: string;
+    monthlyTitle: string;
+    annualTitle: string;
+    lifetimeTitle: string;
+    trialBadge: string;
+    saveBadge: string;
+    oneTimeBadge: string;
+    perMonth: string;
+    perYear: string;
+    oneTimePriceNote: string;
+    trialPriceDetail: string;
+    ctaStartTrial: string;
+    ctaLifetime: string;
+    restorePurchases: string;
+    restoring: string;
+    restoreSuccess: string;
+    restoreEmpty: string;
+    purchaseError: string;
+    legalAutoRenew: string;
+    privacyPolicy: string;
+    termsOfUse: string;
+    checkingEntitlement: string;
+    activePremium: string;
+  };
+  settings: {
+    title: string;
+    accountSection: string;
+    subscriptionSection: string;
+    subscriptionActive: string;
+    subscriptionManage: string;
+    preferencesSection: string;
+    languageLabel: string;
+    themeLabel: string;
+    legalSection: string;
+    signOutBtn: string;
+    deleteAccountBtn: string;
+    deleteConfirmTitle: string;
+    deleteConfirmBody: string;
+    deleteConfirmAction: string;
+    cancelBtn: string;
+    deletingAccount: string;
+    deleteError: string;
+    resetOnboardingBtn: string;
+    closeBtn: string;
+  };
+  freemium: {
+    goProButton: string;
+    proActiveBadge: string;
+    freePlanLabel: string;
+    proPlanLabel: string;
+    sessionUnlockedLabel: string;
+    modalTitle: string;
+    modalSubtitle: string;
+    lockedFeaturePrefix: string;
+    benefitNoAds: string;
+    benefitSpeed: string;
+    benefitPatterns: string;
+    benefitThemes: string;
+    oneTimeTag: string;
+    buyProCta: string;
+    buyingCta: string;
+    orDivider: string;
+    watchRewardedCta: string;
+    rewardedDesc: string;
+    rewardedActiveToast: string;
+    restorePurchases: string;
+    restoring: string;
+    restoreSuccess: string;
+    restoreEmpty: string;
+    purchaseSuccess: string;
+    purchaseError: string;
+    oneTimeLegal: string;
+    adBannerLabel: string;
+    adBannerCopy: string;
+    adBannerRemoveCta: string;
+    interstitialTitle: string;
+    interstitialSubtitle: string;
+    interstitialSkipIn: string;
+    interstitialClose: string;
+    interstitialCapNote: string;
+    rewardedModalTitle: string;
+    rewardedModalSubtitle: string;
+    rewardedCountdown: string;
+    rewardedClaimBtn: string;
+    speedProLockedHint: string;
+    patternsSectionTitle: string;
+    patternsLockedTag: string;
+    patternCheckerboard: string;
+    patternCubeInCube: string;
+    patternSuperflip: string;
+    patternCross: string;
+    featureUltraSpeed: string;
+    featureSpecialPatterns: string;
+    featurePremiumThemes: string;
+    cubeThemeLabel: string;
+    themeClassic: string;
+    themeCarbon: string;
+    themePastel: string;
   };
   nav: {
     scanner: string;
@@ -248,8 +369,122 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       accountLabel: 'Compte',
       savedSolves: 'Résolutions enregistrées',
       noSavedSolves: 'Aucune résolution sauvegardée.',
-      authError: 'Connexion annulée ou bloquée par le navigateur. Réessayez ou utilisez le mode invité.',
+      authError: 'Connexion impossible pour le moment. Veuillez réessayer.',
+      authCancelled: 'Connexion Google annulée.',
+      authNetworkError: 'Erreur réseau. Vérifiez votre connexion Internet puis réessayez.',
+      authSigningIn: 'Connexion avec Google en cours…',
+      mandatoryGoogleNote: 'Un compte Google est requis pour synchroniser vos résolutions et vérifier votre accès Premium.',
       switchAccount: 'Connexion',
+    },
+    onboarding: {
+      title: 'Choisissez votre langue',
+      subtitle: 'Nous avons présélectionné la langue détectée sur votre appareil. Vous pourrez la modifier à tout moment dans les paramètres.',
+      systemDetected: 'Détectée automatiquement',
+      continueBtn: 'Continuer',
+    },
+    paywall: {
+      title: 'Débloquez Cubix Studio Premium',
+      subtitle: 'Activez votre essai gratuit de 7 jours ou choisissez l’accès à vie pour scanner et résoudre tous vos cubes en 3D.',
+      featureScan: 'Scan intelligent 6×1 et multi-angles 5×3 calibré CIELAB',
+      featureSolver: 'Résolution optimale pas à pas en 3D temps réel',
+      featureMultiAngle: 'Diagnostic d’erreurs et réparation automatique en 1 clic',
+      monthlyTitle: 'Mensuel',
+      annualTitle: 'Annuel',
+      lifetimeTitle: 'Perpétuel',
+      trialBadge: '7 jours gratuits',
+      saveBadge: 'Économisez {pct}%',
+      oneTimeBadge: 'Paiement unique · Sans renouvellement',
+      perMonth: '/ mois',
+      perYear: '/ an',
+      oneTimePriceNote: 'Accès illimité à vie',
+      trialPriceDetail: '7 jours gratuits, puis {price}',
+      ctaStartTrial: 'Démarrer l’essai gratuit de 7 jours',
+      ctaLifetime: 'Débloquer l’accès perpétuel',
+      restorePurchases: 'Restaurer les achats',
+      restoring: 'Restauration en cours…',
+      restoreSuccess: 'Votre accès Premium a bien été restauré.',
+      restoreEmpty: 'Aucun abonnement ou achat perpétuel actif trouvé sur ce compte.',
+      purchaseError: 'L’achat n’a pas pu être finalisé. Vérifiez votre connexion et réessayez.',
+      legalAutoRenew: 'Après l’essai gratuit de 7 jours, l’abonnement est automatiquement renouvelé au tarif affiché sauf annulation au moins 24 h avant la fin de la période en cours dans les paramètres Google Play.',
+      privacyPolicy: 'Politique de confidentialité',
+      termsOfUse: 'Conditions d’utilisation',
+      checkingEntitlement: 'Vérification de votre accès Premium…',
+      activePremium: 'Accès Premium actif',
+    },
+    settings: {
+      title: 'Paramètres',
+      accountSection: 'Compte Google',
+      subscriptionSection: 'Abonnement & Accès',
+      subscriptionActive: 'Premium actif',
+      subscriptionManage: 'Voir les offres / Restaurer',
+      preferencesSection: 'Préférences',
+      languageLabel: 'Langue de l’interface',
+      themeLabel: 'Thème d’affichage',
+      legalSection: 'Mentions légales',
+      signOutBtn: 'Se déconnecter',
+      deleteAccountBtn: 'Supprimer mon compte',
+      deleteConfirmTitle: 'Supprimer définitivement le compte ?',
+      deleteConfirmBody: 'Cette action est irréversible. Votre profil et votre historique de résolutions seront définitivement supprimés de nos serveurs (conformité Google Play). Vos abonnements actifs doivent être annulés depuis Google Play.',
+      deleteConfirmAction: 'Supprimer définitivement',
+      cancelBtn: 'Annuler',
+      deletingAccount: 'Suppression du compte…',
+      deleteError: 'Impossible de supprimer le compte. Reconnectez-vous puis réessayez.',
+      resetOnboardingBtn: 'Revoir l’écran de langue',
+      closeBtn: 'Fermer',
+    },
+    freemium: {
+      goProButton: 'Passer Pro',
+      proActiveBadge: 'Pro',
+      freePlanLabel: 'Version gratuite (avec publicités)',
+      proPlanLabel: 'Version Pro perpétuelle activée',
+      sessionUnlockedLabel: 'Débloqué pour cette session',
+      modalTitle: 'Passez à Cubix Pro',
+      modalSubtitle: 'Un seul paiement définitif pour supprimer définitivement les publicités et débloquer tous les outils avancés.',
+      lockedFeaturePrefix: 'Fonctionnalité Pro',
+      benefitNoAds: 'Zéro publicité (aucune bannière, aucun interstitiel, zéro requête pub)',
+      benefitSpeed: 'Vitesse d’animation ultra-rapide jusqu’à 3.0× dans le lecteur 3D',
+      benefitPatterns: 'Motifs spéciaux 3D : Damier, Cube dans un Cube, Superflip et Croix',
+      benefitThemes: 'Thèmes visuels avancés et mises à jour perpétuelles incluses',
+      oneTimeTag: 'Achat unique à vie · Sans abonnement',
+      buyProCta: 'Débloquer Pro à vie ({price})',
+      buyingCta: 'Activation en cours…',
+      orDivider: 'ou',
+      watchRewardedCta: 'Regarder une vidéo (1 session offerte)',
+      rewardedDesc: 'Débloquez temporairement la vitesse 3.0× et les motifs spéciaux pour cette session.',
+      rewardedActiveToast: 'Avantages Pro débloqués pour cette session !',
+      restorePurchases: 'Restaurer les achats',
+      restoring: 'Vérification Google Play…',
+      restoreSuccess: 'Votre achat Pro perpétuel a été restauré.',
+      restoreEmpty: 'Aucun achat pro_version_lifetime trouvé sur cet appareil.',
+      purchaseSuccess: 'Version Pro activée ! Toutes les publicités sont désactivées.',
+      purchaseError: 'Achat impossible pour le moment. Veuillez réessayer.',
+      oneTimeLegal: 'Paiement unique non renouvelable géré par Google Play (pro_version_lifetime). Synchronisé automatiquement sur vos appareils Android.',
+      adBannerLabel: 'Annonce',
+      adBannerCopy: 'Bannière adaptative AdMob — masquée automatiquement en Version Pro',
+      adBannerRemoveCta: 'Retirer',
+      interstitialTitle: 'Pause sponsorisée',
+      interstitialSubtitle: 'Affichée uniquement après une résolution complète (max. 1 toutes les 3 résolutions ou 3 minutes).',
+      interstitialSkipIn: 'Fermer dans {sec}s',
+      interstitialClose: 'Continuer',
+      interstitialCapNote: 'Jamais affichée pendant le scan caméra',
+      rewardedModalTitle: 'Vidéo récompensée AdMob',
+      rewardedModalSubtitle: 'Regardez cette courte annonce jusqu’à la fin pour débloquer la vitesse 3.0× et les motifs spéciaux pour cette session.',
+      rewardedCountdown: 'Récompense dans {sec}s…',
+      rewardedClaimBtn: 'Activer mes avantages (1 session)',
+      speedProLockedHint: 'Vitesse > 1.5× réservée Pro (ou vidéo récompensée)',
+      patternsSectionTitle: 'Motifs spéciaux 3D',
+      patternsLockedTag: 'Pro · 1 vidéo',
+      patternCheckerboard: 'Damier',
+      patternCubeInCube: 'Cube dans Cube',
+      patternSuperflip: 'Superflip',
+      patternCross: 'Croix 6 faces',
+      featureUltraSpeed: 'Vitesse ultra-rapide (3.0×)',
+      featureSpecialPatterns: 'Motifs spéciaux 3D',
+      featurePremiumThemes: 'Thèmes avancés',
+      cubeThemeLabel: 'Style visuel',
+      themeClassic: 'Classique',
+      themeCarbon: 'Carbone (Pro)',
+      themePastel: 'Pastel (Pro)',
     },
     nav: {
       scanner: 'Scanner',
@@ -493,8 +728,122 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       accountLabel: 'Account',
       savedSolves: 'Saved solves',
       noSavedSolves: 'No saved solves yet.',
-      authError: 'Sign-in was cancelled or blocked by your browser. Try again or continue as guest.',
+      authError: 'Unable to sign in right now. Please try again.',
+      authCancelled: 'Google sign-in was cancelled.',
+      authNetworkError: 'Network error. Please check your internet connection and try again.',
+      authSigningIn: 'Signing in with Google…',
+      mandatoryGoogleNote: 'A Google account is required to sync your solves and verify your Premium access.',
       switchAccount: 'Sign In',
+    },
+    onboarding: {
+      title: 'Choose your language',
+      subtitle: 'We pre-selected your device language if supported (otherwise English). You can change it anytime in Settings.',
+      systemDetected: 'Detected automatically',
+      continueBtn: 'Continue',
+    },
+    paywall: {
+      title: 'Unlock Cubix Studio Premium',
+      subtitle: 'Start your 7-day free trial or choose lifetime access to scan and solve any 3×3 cube in real-time 3D.',
+      featureScan: 'CIELAB calibrated 6×1 single-face & 5×3 multi-angle scanner',
+      featureSolver: 'Optimal Kociemba step-by-step interactive 3D solver',
+      featureMultiAngle: 'Smart error diagnostics & 1-tap automatic cube repair',
+      monthlyTitle: 'Monthly',
+      annualTitle: 'Annual',
+      lifetimeTitle: 'Lifetime',
+      trialBadge: '7-day free trial',
+      saveBadge: 'Save {pct}%',
+      oneTimeBadge: 'One-time payment · No renewal',
+      perMonth: '/ month',
+      perYear: '/ year',
+      oneTimePriceNote: 'Unlimited lifetime access',
+      trialPriceDetail: '7 days free, then {price}',
+      ctaStartTrial: 'Start 7-day free trial',
+      ctaLifetime: 'Unlock Lifetime Access',
+      restorePurchases: 'Restore Purchases',
+      restoring: 'Restoring purchases…',
+      restoreSuccess: 'Your Premium access has been restored.',
+      restoreEmpty: 'No active subscription or lifetime purchase was found on this account.',
+      purchaseError: 'Purchase could not be completed. Please check your connection and try again.',
+      legalAutoRenew: 'After the 7-day free trial, your subscription automatically renews at the displayed store price unless canceled at least 24 hours before the end of the current period in Google Play settings.',
+      privacyPolicy: 'Privacy Policy',
+      termsOfUse: 'Terms of Use',
+      checkingEntitlement: 'Checking your Premium entitlement…',
+      activePremium: 'Premium active',
+    },
+    settings: {
+      title: 'Settings',
+      accountSection: 'Google Account',
+      subscriptionSection: 'Subscription & Access',
+      subscriptionActive: 'Premium active',
+      subscriptionManage: 'View plans / Restore',
+      preferencesSection: 'Preferences',
+      languageLabel: 'Interface language',
+      themeLabel: 'Display theme',
+      legalSection: 'Legal',
+      signOutBtn: 'Sign Out',
+      deleteAccountBtn: 'Delete Account',
+      deleteConfirmTitle: 'Permanently delete your account?',
+      deleteConfirmBody: 'This action cannot be undone. Your profile and saved solve history will be permanently removed from our servers (Google Play compliance). Active subscriptions must be canceled in Google Play.',
+      deleteConfirmAction: 'Delete permanently',
+      cancelBtn: 'Cancel',
+      deletingAccount: 'Deleting account…',
+      deleteError: 'Could not delete your account. Please sign in again and retry.',
+      resetOnboardingBtn: 'Show language welcome again',
+      closeBtn: 'Close',
+    },
+    freemium: {
+      goProButton: 'Go Pro',
+      proActiveBadge: 'Pro',
+      freePlanLabel: 'Free version (ad-supported)',
+      proPlanLabel: 'Lifetime Pro unlocked',
+      sessionUnlockedLabel: 'Unlocked for this session',
+      modalTitle: 'Upgrade to Cubix Pro',
+      modalSubtitle: 'One single lifetime purchase to remove all ads permanently and unlock every advanced 3D solver feature.',
+      lockedFeaturePrefix: 'Pro Feature',
+      benefitNoAds: 'Zero ads forever (no banners, no interstitials, zero ad requests)',
+      benefitSpeed: 'Ultra-fast 3D animation speed up to 3.0× in the solver player',
+      benefitPatterns: 'Special 3D Cube Patterns: Checkerboard, Cube-in-Cube, Superflip & Cross',
+      benefitThemes: 'Premium visual themes and all future updates included',
+      oneTimeTag: 'One-time lifetime purchase · No subscription',
+      buyProCta: 'Unlock Pro Lifetime ({price})',
+      buyingCta: 'Processing purchase…',
+      orDivider: 'or',
+      watchRewardedCta: 'Watch a short video (unlock 1 session)',
+      rewardedDesc: 'Temporarily unlock 3.0× speed and special patterns for this session.',
+      rewardedActiveToast: 'Pro perks unlocked for this session!',
+      restorePurchases: 'Restore Purchases',
+      restoring: 'Checking Google Play…',
+      restoreSuccess: 'Your Lifetime Pro purchase has been restored.',
+      restoreEmpty: 'No pro_version_lifetime purchase found on this device.',
+      purchaseSuccess: 'Cubix Pro unlocked! All ads have been permanently disabled.',
+      purchaseError: 'Purchase could not be completed. Please try again.',
+      oneTimeLegal: 'One-time non-consumable purchase via Google Play (pro_version_lifetime). Automatically synced across your Android devices.',
+      adBannerLabel: 'Ad',
+      adBannerCopy: 'AdMob Adaptive Banner — automatically removed in Pro version',
+      adBannerRemoveCta: 'Remove',
+      interstitialTitle: 'Sponsored Break',
+      interstitialSubtitle: 'Shown strictly after completing a full solve (capped at 1 per 3 solves or 3 minutes).',
+      interstitialSkipIn: 'Close in {sec}s',
+      interstitialClose: 'Continue',
+      interstitialCapNote: 'Never shown during camera scanning',
+      rewardedModalTitle: 'AdMob Rewarded Video',
+      rewardedModalSubtitle: 'Watch this short sponsored video to unlock 3.0× speed and special cube patterns for this session.',
+      rewardedCountdown: 'Reward ready in {sec}s…',
+      rewardedClaimBtn: 'Claim 1-Session Pro Unlock',
+      speedProLockedHint: 'Speed > 1.5× requires Pro (or Rewarded video)',
+      patternsSectionTitle: 'Special 3D Patterns',
+      patternsLockedTag: 'Pro · 1 video',
+      patternCheckerboard: 'Checkerboard',
+      patternCubeInCube: 'Cube in Cube',
+      patternSuperflip: 'Superflip',
+      patternCross: '6-Face Cross',
+      featureUltraSpeed: 'Ultra-Fast Speed (3.0×)',
+      featureSpecialPatterns: 'Special 3D Patterns',
+      featurePremiumThemes: 'Premium Themes',
+      cubeThemeLabel: 'Visual Style',
+      themeClassic: 'Classic',
+      themeCarbon: 'Carbon (Pro)',
+      themePastel: 'Pastel (Pro)',
     },
     nav: {
       scanner: 'Scanner',
@@ -738,8 +1087,122 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       accountLabel: 'الحساب',
       savedSolves: 'الحلول المحفوظة',
       noSavedSolves: 'لا توجد حلول محفوظة بعد.',
-      authError: 'تم إلغاء تسجيل الدخول أو حظره من المتصفح. حاول مجدداً أو تابع كضيف.',
+      authError: 'تعذّر تسجيل الدخول حالياً. يرجى المحاولة لاحقاً.',
+      authCancelled: 'تم إلغاء تسجيل الدخول بحساب Google.',
+      authNetworkError: 'خطأ في الشبكة. تحقق من اتصالك بالإنترنت وحاول مجدداً.',
+      authSigningIn: 'جارٍ تسجيل الدخول عبر Google…',
+      mandatoryGoogleNote: 'مطلوب حساب Google لمزامنة حلولك والتحقق من اشتراك Premium.',
       switchAccount: 'تسجيل الدخول',
+    },
+    onboarding: {
+      title: 'اختر لغتك المفضلة',
+      subtitle: 'تم تحديد لغة جهازك تلقائياً إذا كانت مدعومة، ويمكنك تغييرها في أي وقت من الإعدادات.',
+      systemDetected: 'مكتشفة تلقائياً',
+      continueBtn: 'متابعة',
+    },
+    paywall: {
+      title: 'افتح Cubix Studio Premium',
+      subtitle: 'ابدأ تجربتك المجانية لمدة 7 أيام أو اختر الوصول الدائم لمسح وحل مكعبك ثلاثي الأبعاد.',
+      featureScan: 'مسح ذكي 6×1 وثلاثي الأوجه 5×3 بمعايرة CIELAB',
+      featureSolver: 'حل مثالي خطوة بخطوة مع تحريك ثلاثي الأبعاد فوري',
+      featureMultiAngle: 'تشخيص دقيق للأخطاء وإصلاح تلقائي بلمسة واحدة',
+      monthlyTitle: 'شهري',
+      annualTitle: 'سنوي',
+      lifetimeTitle: 'دائم مدى الحياة',
+      trialBadge: '7 أيام مجاناً',
+      saveBadge: 'وفّر {pct}%',
+      oneTimeBadge: 'دفعة واحدة · بدون تجديد',
+      perMonth: '/ شهرياً',
+      perYear: '/ سنوياً',
+      oneTimePriceNote: 'وصول غير محدود مدى الحياة',
+      trialPriceDetail: '7 أيام مجاناً، ثم {price}',
+      ctaStartTrial: 'ابدأ التجربة المجانية لمدة 7 أيام',
+      ctaLifetime: 'فتح الوصول الدائم',
+      restorePurchases: 'استعادة المشتريات',
+      restoring: 'جارٍ استعادة المشتريات…',
+      restoreSuccess: 'تمت استعادة اشتراك Premium بنجاح.',
+      restoreEmpty: 'لم يتم العثور على اشتراك أو شراء نشط لهذا الحساب.',
+      purchaseError: 'تعذّر إتمام الشراء. تحقق من الاتصال وحاول مجدداً.',
+      legalAutoRenew: 'بعد التجربة المجانية لمدة 7 أيام، يتجدد الاشتراك تلقائياً بالسعر المعروض ما لم يتم إلغاؤه قبل 24 ساعة على الأقل من نهاية الفترة الحالية عبر إعدادات Google Play.',
+      privacyPolicy: 'سياسة الخصوصية',
+      termsOfUse: 'شروط الاستخدام',
+      checkingEntitlement: 'جارٍ التحقق من صلاحية Premium…',
+      activePremium: 'اشتراك Premium نشط',
+    },
+    settings: {
+      title: 'الإعدادات',
+      accountSection: 'حساب Google',
+      subscriptionSection: 'الاشتراك والوصول',
+      subscriptionActive: 'Premium نشط',
+      subscriptionManage: 'عرض الخطط / استعادة',
+      preferencesSection: 'التفضيلات',
+      languageLabel: 'لغة الواجهة',
+      themeLabel: 'مظهر العرض',
+      legalSection: 'الشؤون القانونية',
+      signOutBtn: 'تسجيل الخروج',
+      deleteAccountBtn: 'حذف حسابي',
+      deleteConfirmTitle: 'حذف الحساب نهائياً؟',
+      deleteConfirmBody: 'هذا الإجراء لا يمكن التراجع عنه. سيتم حذف ملفك الشخصي وسجل الحلول نهائياً من خوادمنا (وفق متطلبات Google Play). يجب إلغاء الاشتراكات النشطة من متجر Google Play.',
+      deleteConfirmAction: 'حذف نهائياً',
+      cancelBtn: 'إلغاء',
+      deletingAccount: 'جارٍ حذف الحساب…',
+      deleteError: 'تعذّر حذف الحساب. يرجى إعادة تسجيل الدخول والمحاولة مجدداً.',
+      resetOnboardingBtn: 'إعادة عرض شاشة اللغة',
+      closeBtn: 'إغلاق',
+    },
+    freemium: {
+      goProButton: 'الترقية إلى Pro',
+      proActiveBadge: 'Pro',
+      freePlanLabel: 'النسخة المجانية (مدعومة بالإعلانات)',
+      proPlanLabel: 'نسخة Pro الدائمة مفعّلة',
+      sessionUnlockedLabel: 'مفتوح لهذه الجلسة',
+      modalTitle: 'ترقية إلى Cubix Pro',
+      modalSubtitle: 'دفعة واحدة مدى الحياة لإزالة جميع الإعلانات نهائياً وفتح جميع المزايا المتقدمة.',
+      lockedFeaturePrefix: 'ميزة Pro',
+      benefitNoAds: 'بدون إعلانات نهائياً (لا بانر، لا إعلانات بينية، بدون أي طلب إعلاني)',
+      benefitSpeed: 'سرعة تحريك ثلاثي الأبعاد فائقة تصل إلى 3.0×',
+      benefitPatterns: 'أنماط مكعب 3D خاصة: رقعة الشطرنج، مكعب داخل مكعب، سوبرفليب وصليب',
+      benefitThemes: 'سمات بصرية متميزة وتحديثات دائمة مشمولة',
+      oneTimeTag: 'شراء لمرة واحدة مدى الحياة · بدون اشتراك',
+      buyProCta: 'فتح Pro مدى الحياة ({price})',
+      buyingCta: 'جارٍ التفعيل…',
+      orDivider: 'أو',
+      watchRewardedCta: 'شاهد فيديو قصير (فتح لجلسة واحدة)',
+      rewardedDesc: 'افتح مؤقتاً سرعة 3.0× والأنماط الخاصة لهذه الجلسة.',
+      rewardedActiveToast: 'تم فتح مزايا Pro لهذه الجلسة!',
+      restorePurchases: 'استعادة المشتريات',
+      restoring: 'جارٍ التحقق من Google Play…',
+      restoreSuccess: 'تمت استعادة نسخة Pro الدائمة بنجاح.',
+      restoreEmpty: 'لم يتم العثور على شراء pro_version_lifetime على هذا الجهاز.',
+      purchaseSuccess: 'تم تفعيل Cubix Pro! تم إيقاف جميع الإعلانات نهائياً.',
+      purchaseError: 'تعذّر إتمام الشراء حالياً. يرجى المحاولة مجدداً.',
+      oneTimeLegal: 'شراء لمرة واحدة غير متجدد عبر Google Play (pro_version_lifetime). تتم مزامنته تلقائياً عند إعادة التثبيت.',
+      adBannerLabel: 'إعلان',
+      adBannerCopy: 'بانر AdMob تكيّفي — يُزال تلقائياً في نسخة Pro',
+      adBannerRemoveCta: 'إزالة',
+      interstitialTitle: 'فاصل إعلاني',
+      interstitialSubtitle: 'يظهر فقط بعد إتمام حل كامل (بحد أقصى إعلان واحد كل 3 حلول أو كل 3 دقائق).',
+      interstitialSkipIn: 'الإغلاق خلال {sec}ث',
+      interstitialClose: 'متابعة',
+      interstitialCapNote: 'لا يظهر أبداً أثناء المسح بالكاميرا',
+      rewardedModalTitle: 'فيديو مكافأة AdMob',
+      rewardedModalSubtitle: 'شاهد هذا الفيديو القصير بالكامل لفتح سرعة 3.0× والأنماط الخاصة لهذه الجلسة.',
+      rewardedCountdown: 'المكافأة خلال {sec}ث…',
+      rewardedClaimBtn: 'تفعيل مزايا الجلسة',
+      speedProLockedHint: 'السرعة > 1.5× مخصصة لـ Pro (أو فيديو مكافأة)',
+      patternsSectionTitle: 'أنماط 3D خاصة',
+      patternsLockedTag: 'Pro · فيديو',
+      patternCheckerboard: 'رقعة الشطرنج',
+      patternCubeInCube: 'مكعب داخل مكعب',
+      patternSuperflip: 'سوبرفليب',
+      patternCross: 'صليب الأوجه',
+      featureUltraSpeed: 'السرعة الفائقة (3.0×)',
+      featureSpecialPatterns: 'الأنماط الخاصة 3D',
+      featurePremiumThemes: 'السمات المتقدمة',
+      cubeThemeLabel: 'النمط البصري',
+      themeClassic: 'كلاسيكي',
+      themeCarbon: 'كربوني (Pro)',
+      themePastel: 'باستيل (Pro)',
     },
     nav: {
       scanner: 'الماسح',
@@ -983,8 +1446,122 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       accountLabel: 'Cuenta',
       savedSolves: 'Soluciones guardadas',
       noSavedSolves: 'Aún no hay soluciones guardadas.',
-      authError: 'Inicio de sesión cancelado o bloqueado. Reintenta o continúa como invitado.',
+      authError: 'No se pudo iniciar sesión ahora. Inténtalo de nuevo.',
+      authCancelled: 'Inicio de sesión con Google cancelado.',
+      authNetworkError: 'Error de red. Comprueba tu conexión a Internet e inténtalo de nuevo.',
+      authSigningIn: 'Iniciando sesión con Google…',
+      mandatoryGoogleNote: 'Se requiere una cuenta de Google para sincronizar tus soluciones y validar tu acceso Premium.',
       switchAccount: 'Iniciar sesión',
+    },
+    onboarding: {
+      title: 'Elige tu idioma',
+      subtitle: 'Hemos preseleccionado el idioma de tu dispositivo si es compatible. Puedes cambiarlo en cualquier momento desde Ajustes.',
+      systemDetected: 'Detectado automáticamente',
+      continueBtn: 'Continuar',
+    },
+    paywall: {
+      title: 'Desbloquea Cubix Studio Premium',
+      subtitle: 'Activa tu prueba gratuita de 7 días o elige el acceso de por vida para escanear y resolver cualquier cubo en 3D.',
+      featureScan: 'Escáner CIELAB 6×1 por cara y multiángulo 5×3',
+      featureSolver: 'Resolución óptima paso a paso en 3D en tiempo real',
+      featureMultiAngle: 'Diagnóstico inteligente y reparación automática en 1 toque',
+      monthlyTitle: 'Mensual',
+      annualTitle: 'Anual',
+      lifetimeTitle: 'Perpetuo',
+      trialBadge: '7 días gratis',
+      saveBadge: 'Ahorra {pct}%',
+      oneTimeBadge: 'Pago único · Sin renovación',
+      perMonth: '/ mes',
+      perYear: '/ año',
+      oneTimePriceNote: 'Acceso ilimitado de por vida',
+      trialPriceDetail: '7 días gratis, luego {price}',
+      ctaStartTrial: 'Iniciar prueba gratuita de 7 días',
+      ctaLifetime: 'Desbloquear acceso perpetuo',
+      restorePurchases: 'Restaurar compras',
+      restoring: 'Restaurando compras…',
+      restoreSuccess: 'Tu acceso Premium ha sido restaurado.',
+      restoreEmpty: 'No se encontró ninguna suscripción ni compra activa en esta cuenta.',
+      purchaseError: 'No se pudo completar la compra. Revisa tu conexión e inténtalo de nuevo.',
+      legalAutoRenew: 'Tras la prueba gratuita de 7 días, la suscripción se renueva automáticamente al precio mostrado salvo cancelación al menos 24 h antes del final del periodo actual en Google Play.',
+      privacyPolicy: 'Política de privacidad',
+      termsOfUse: 'Condiciones de uso',
+      checkingEntitlement: 'Comprobando tu acceso Premium…',
+      activePremium: 'Premium activo',
+    },
+    settings: {
+      title: 'Ajustes',
+      accountSection: 'Cuenta de Google',
+      subscriptionSection: 'Suscripción y acceso',
+      subscriptionActive: 'Premium activo',
+      subscriptionManage: 'Ver planes / Restaurar',
+      preferencesSection: 'Preferencias',
+      languageLabel: 'Idioma de la interfaz',
+      themeLabel: 'Tema de pantalla',
+      legalSection: 'Información legal',
+      signOutBtn: 'Cerrar sesión',
+      deleteAccountBtn: 'Eliminar mi cuenta',
+      deleteConfirmTitle: '¿Eliminar tu cuenta permanentemente?',
+      deleteConfirmBody: 'Esta acción es irreversible. Tu perfil y tu historial de soluciones se eliminarán permanentemente de nuestros servidores (cumplimiento Google Play). Las suscripciones activas deben cancelarse en Google Play.',
+      deleteConfirmAction: 'Eliminar definitivamente',
+      cancelBtn: 'Cancelar',
+      deletingAccount: 'Eliminando cuenta…',
+      deleteError: 'No se pudo eliminar la cuenta. Vuelve a iniciar sesión e inténtalo de nuevo.',
+      resetOnboardingBtn: 'Ver pantalla de idioma otra vez',
+      closeBtn: 'Cerrar',
+    },
+    freemium: {
+      goProButton: 'Hazte Pro',
+      proActiveBadge: 'Pro',
+      freePlanLabel: 'Versión gratuita (con anuncios)',
+      proPlanLabel: 'Versión Pro de por vida activa',
+      sessionUnlockedLabel: 'Desbloqueado esta sesión',
+      modalTitle: 'Mejora a Cubix Pro',
+      modalSubtitle: 'Un único pago definitivo para eliminar los anuncios para siempre y desbloquear todas las funciones avanzadas.',
+      lockedFeaturePrefix: 'Función Pro',
+      benefitNoAds: 'Cero anuncios para siempre (sin banners, sin intersticiales ni peticiones)',
+      benefitSpeed: 'Velocidad de animación 3D ultrarrápida hasta 3.0×',
+      benefitPatterns: 'Patrones 3D especiales: Ajedrez, Cubo en Cubo, Superflip y Cruz',
+      benefitThemes: 'Temas visuales premium y actualizaciones de por vida',
+      oneTimeTag: 'Pago único de por vida · Sin suscripción',
+      buyProCta: 'Desbloquear Pro de por vida ({price})',
+      buyingCta: 'Procesando compra…',
+      orDivider: 'o',
+      watchRewardedCta: 'Ver un vídeo corto (1 sesión gratis)',
+      rewardedDesc: 'Desbloquea temporalmente la velocidad 3.0× y los patrones especiales durante esta sesión.',
+      rewardedActiveToast: '¡Ventajas Pro desbloqueadas para esta sesión!',
+      restorePurchases: 'Restaurar compras',
+      restoring: 'Comprobando Google Play…',
+      restoreSuccess: 'Tu compra Pro de por vida ha sido restaurada.',
+      restoreEmpty: 'No se encontró ninguna compra pro_version_lifetime en este dispositivo.',
+      purchaseSuccess: '¡Cubix Pro activado! Todos los anuncios se han desactivado.',
+      purchaseError: 'No se pudo completar la compra. Inténtalo de nuevo.',
+      oneTimeLegal: 'Compra única no renovable mediante Google Play (pro_version_lifetime). Se sincroniza automáticamente en tus dispositivos Android.',
+      adBannerLabel: 'Anuncio',
+      adBannerCopy: 'Banner adaptativo AdMob — eliminado automáticamente en Versión Pro',
+      adBannerRemoveCta: 'Quitar',
+      interstitialTitle: 'Pausa patrocinada',
+      interstitialSubtitle: 'Mostrada solo tras completar una resolución (máx. 1 cada 3 resoluciones o 3 minutos).',
+      interstitialSkipIn: 'Cerrar en {sec}s',
+      interstitialClose: 'Continuar',
+      interstitialCapNote: 'Nunca se muestra durante el escaneo',
+      rewardedModalTitle: 'Vídeo recompensado AdMob',
+      rewardedModalSubtitle: 'Mira este breve anuncio hasta el final para desbloquear la velocidad 3.0× y los patrones especiales esta sesión.',
+      rewardedCountdown: 'Recompensa en {sec}s…',
+      rewardedClaimBtn: 'Activar ventajas (1 sesión)',
+      speedProLockedHint: 'Velocidad > 1.5× exclusiva Pro (o vídeo recompensado)',
+      patternsSectionTitle: 'Patrones 3D especiales',
+      patternsLockedTag: 'Pro · 1 vídeo',
+      patternCheckerboard: 'Ajedrez',
+      patternCubeInCube: 'Cubo en Cubo',
+      patternSuperflip: 'Superflip',
+      patternCross: 'Cruz 6 caras',
+      featureUltraSpeed: 'Velocidad ultrarrápida (3.0×)',
+      featureSpecialPatterns: 'Patrones 3D especiales',
+      featurePremiumThemes: 'Temas premium',
+      cubeThemeLabel: 'Estilo visual',
+      themeClassic: 'Clásico',
+      themeCarbon: 'Carbón (Pro)',
+      themePastel: 'Pastel (Pro)',
     },
     nav: {
       scanner: 'Escáner',
@@ -1228,8 +1805,122 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       accountLabel: 'Konto',
       savedSolves: 'Gespeicherte Lösungen',
       noSavedSolves: 'Noch keine Lösungen gespeichert.',
-      authError: 'Anmeldung abgebrochen oder blockiert. Erneut versuchen oder als Gast fortfahren.',
+      authError: 'Anmeldung derzeit nicht möglich. Bitte erneut versuchen.',
+      authCancelled: 'Google-Anmeldung wurde abgebrochen.',
+      authNetworkError: 'Netzwerkfehler. Bitte prüfe deine Internetverbindung und versuche es erneut.',
+      authSigningIn: 'Anmeldung mit Google läuft…',
+      mandatoryGoogleNote: 'Ein Google-Konto ist erforderlich, um deine Lösungen und deinen Premium-Zugang zu synchronisieren.',
       switchAccount: 'Anmelden',
+    },
+    onboarding: {
+      title: 'Wähle deine Sprache',
+      subtitle: 'Wir haben die Sprache deines Geräts vorausgewählt, sofern unterstützt. Du kannst sie jederzeit in den Einstellungen ändern.',
+      systemDetected: 'Automatisch erkannt',
+      continueBtn: 'Weiter',
+    },
+    paywall: {
+      title: 'Cubix Studio Premium freischalten',
+      subtitle: 'Starte deine 7-tägige kostenlose Testphase oder wähle dauerhaften Zugang für 3D-Lösungen ohne Limits.',
+      featureScan: 'CIELAB-kalibrierter 6×1- und 5×3-Mehrwinkel-Scanner',
+      featureSolver: 'Optimale Schritt-für-Schritt-Lösung in Echtzeit-3D',
+      featureMultiAngle: 'Intelligente Fehlerdiagnose & 1-Tipp-Reparatur',
+      monthlyTitle: 'Monatlich',
+      annualTitle: 'Jährlich',
+      lifetimeTitle: 'Dauerhaft',
+      trialBadge: '7 Tage kostenlos',
+      saveBadge: '{pct}% sparen',
+      oneTimeBadge: 'Einmalzahlung · Keine Verlängerung',
+      perMonth: '/ Monat',
+      perYear: '/ Jahr',
+      oneTimePriceNote: 'Unbegrenzter lebenslanger Zugang',
+      trialPriceDetail: '7 Tage kostenlos, danach {price}',
+      ctaStartTrial: '7-tägige kostenlose Testphase starten',
+      ctaLifetime: 'Dauerhaften Zugang freischalten',
+      restorePurchases: 'Käufe wiederherstellen',
+      restoring: 'Käufe werden wiederhergestellt…',
+      restoreSuccess: 'Dein Premium-Zugang wurde wiederhergestellt.',
+      restoreEmpty: 'Für dieses Konto wurde kein aktives Abo oder Kauf gefunden.',
+      purchaseError: 'Der Kauf konnte nicht abgeschlossen werden. Bitte prüfe deine Verbindung.',
+      legalAutoRenew: 'Nach der 7-tägigen kostenlosen Testphase verlängert sich das Abo automatisch zum angezeigten Preis, sofern es nicht mindestens 24 Stunden vor Ablauf in den Google-Play-Einstellungen gekündigt wird.',
+      privacyPolicy: 'Datenschutzerklärung',
+      termsOfUse: 'Nutzungsbedingungen',
+      checkingEntitlement: 'Premium-Zugang wird geprüft…',
+      activePremium: 'Premium aktiv',
+    },
+    settings: {
+      title: 'Einstellungen',
+      accountSection: 'Google-Konto',
+      subscriptionSection: 'Abo & Zugang',
+      subscriptionActive: 'Premium aktiv',
+      subscriptionManage: 'Tarife ansehen / Wiederherstellen',
+      preferencesSection: 'Präferenzen',
+      languageLabel: 'Sprache der Oberfläche',
+      themeLabel: 'Anzeigedesign',
+      legalSection: 'Rechtliches',
+      signOutBtn: 'Abmelden',
+      deleteAccountBtn: 'Konto löschen',
+      deleteConfirmTitle: 'Konto dauerhaft löschen?',
+      deleteConfirmBody: 'Diese Aktion kann nicht rückgängig gemacht werden. Dein Profil und dein Lösungsverlauf werden dauerhaft gelöscht (Google-Play-Konformität). Aktive Abos müssen über Google Play gekündigt werden.',
+      deleteConfirmAction: 'Dauerhaft löschen',
+      cancelBtn: 'Abbrechen',
+      deletingAccount: 'Konto wird gelöscht…',
+      deleteError: 'Konto konnte nicht gelöscht werden. Bitte melde dich erneut an und versuche es noch einmal.',
+      resetOnboardingBtn: 'Sprachauswahl erneut anzeigen',
+      closeBtn: 'Schließen',
+    },
+    freemium: {
+      goProButton: 'Pro holen',
+      proActiveBadge: 'Pro',
+      freePlanLabel: 'Kostenlose Version (mit Werbung)',
+      proPlanLabel: 'Pro-Version dauerhaft aktiv',
+      sessionUnlockedLabel: 'Für diese Sitzung aktiv',
+      modalTitle: 'Upgrade auf Cubix Pro',
+      modalSubtitle: 'Eine einzige Einmalzahlung, um Werbung dauerhaft zu entfernen und alle Profi-Funktionen freizuschalten.',
+      lockedFeaturePrefix: 'Pro-Funktion',
+      benefitNoAds: 'Keine Werbung (keine Banner, keine Interstitials, null Werbeanfragen)',
+      benefitSpeed: 'Ultraschnelle 3D-Animation bis zu 3.0× im Lösungsplayer',
+      benefitPatterns: 'Spezielle 3D-Muster: Schachbrett, Würfel im Würfel, Superflip & Kreuz',
+      benefitThemes: 'Premium-Designs und lebenslange Updates inklusive',
+      oneTimeTag: 'Einmaliger Kauf · Kein Abo',
+      buyProCta: 'Pro dauerhaft freischalten ({price})',
+      buyingCta: 'Kauf wird verarbeitet…',
+      orDivider: 'oder',
+      watchRewardedCta: 'Kurzes Video ansehen (1 Sitzung gratis)',
+      rewardedDesc: 'Schaltet 3.0× Geschwindigkeit und Spezialmuster für diese Sitzung frei.',
+      rewardedActiveToast: 'Pro-Vorteile für diese Sitzung freigeschaltet!',
+      restorePurchases: 'Käufe wiederherstellen',
+      restoring: 'Prüfe Google Play…',
+      restoreSuccess: 'Dein dauerhafter Pro-Kauf wurde wiederhergestellt.',
+      restoreEmpty: 'Kein Kauf pro_version_lifetime auf diesem Gerät gefunden.',
+      purchaseSuccess: 'Cubix Pro aktiviert! Alle Anzeigen wurden dauerhaft deaktiviert.',
+      purchaseError: 'Kauf konnte nicht abgeschlossen werden. Bitte erneut versuchen.',
+      oneTimeLegal: 'Einmaliger, nicht erneuerbarer Kauf über Google Play (pro_version_lifetime). Wird automatisch auf deinen Android-Geräten synchronisiert.',
+      adBannerLabel: 'Anzeige',
+      adBannerCopy: 'Adaptives AdMob-Banner — in der Pro-Version automatisch entfernt',
+      adBannerRemoveCta: 'Entfernen',
+      interstitialTitle: 'Gesponserte Pause',
+      interstitialSubtitle: 'Wird nur nach einer abgeschlossenen Lösung gezeigt (max. 1 alle 3 Lösungen oder 3 Minuten).',
+      interstitialSkipIn: 'Schließen in {sec}s',
+      interstitialClose: 'Weiter',
+      interstitialCapNote: 'Niemals während des Kamera-Scans',
+      rewardedModalTitle: 'AdMob Prämienvideo',
+      rewardedModalSubtitle: 'Sieh dir dieses kurze Video vollständig an, um 3.0× Tempo und Spezialmuster für diese Sitzung freizuschalten.',
+      rewardedCountdown: 'Belohnung in {sec}s…',
+      rewardedClaimBtn: 'Vorteile für 1 Sitzung aktivieren',
+      speedProLockedHint: 'Tempo > 1.5× erfordert Pro (oder Prämienvideo)',
+      patternsSectionTitle: 'Spezielle 3D-Muster',
+      patternsLockedTag: 'Pro · 1 Video',
+      patternCheckerboard: 'Schachbrett',
+      patternCubeInCube: 'Würfel im Würfel',
+      patternSuperflip: 'Superflip',
+      patternCross: '6-Seiten-Kreuz',
+      featureUltraSpeed: 'Ultraschnelles Tempo (3.0×)',
+      featureSpecialPatterns: 'Spezielle 3D-Muster',
+      featurePremiumThemes: 'Premium-Designs',
+      cubeThemeLabel: 'Stil',
+      themeClassic: 'Klassisch',
+      themeCarbon: 'Karbon (Pro)',
+      themePastel: 'Pastell (Pro)',
     },
     nav: {
       scanner: 'Scanner',
