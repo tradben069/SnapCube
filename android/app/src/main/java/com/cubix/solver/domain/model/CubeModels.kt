@@ -360,6 +360,11 @@ data class ValidationReport(
     val canonicalStateString: String?
 )
 
+enum class CaptureMethod {
+    SINGLE_FACE,
+    THREE_FACES
+}
+
 enum class AppScreen {
     LOGIN,
     SCANNER,

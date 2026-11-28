@@ -22,6 +22,9 @@ import {
 import {
   classifyRgbColor,
   CornerShotDetection,
+  DetectedCell,
+  LabColor,
+  reclassifyCubeFromCapturedCenters,
   reconstructCubeFromCornerShots,
 } from './engine/colorDetector';
 import {
@@ -69,7 +72,10 @@ export default function App() {
   const [lang, setLang] = useState<Language>('fr');
   const [isDark, setIsDark] = useState<boolean>(true);
 
+  const [captureMethod, setCaptureMethod] = useState<'single_face' | 'three_faces'>('single_face');
   const [facelets, setFacelets] = useState<FaceCode[]>(INITIAL_SOLVED_FACELETS);
+  const [capturedFaces, setCapturedFaces] = useState<FaceCode[]>([]);
+  const [rawSamplesByFace, setRawSamplesByFace] = useState<Partial<Record<FaceCode, DetectedCell[]>>>({});
   const [cornerShots, setCornerShots] = useState<Partial<Record<number, CornerShotDetection>>>({});
   const [isCalibrated, setIsCalibrated] = useState(false);
   const [solution, setSolution] = useState<SolveResult | null>(null);
@@ -184,6 +190,65 @@ export default function App() {
     [cornerShots]
   );
 
+  const singleFaceCalibratedCenters = useMemo(() => {
+    const centers: Partial<Record<FaceCode, LabColor>> = {};
+    for (const face of APP_CONFIG.FACE_ORDER) {
+      const cells = rawSamplesByFace[face];
+      if (cells && cells[APP_CONFIG.CENTER_INDEX_IN_FACE]) {
+        centers[face] = cells[APP_CONFIG.CENTER_INDEX_IN_FACE].lab;
+      }
+    }
+    return centers;
+  }, [rawSamplesByFace]);
+
+  const handleFaceCaptured = useCallback(
+    (face: FaceCode, colors: FaceCode[], samples?: DetectedCell[]) => {
+      const storageIdx = APP_CONFIG.FACE_ORDER.indexOf(face);
+      if (storageIdx === -1) return;
+
+      const updatedRaw: Partial<Record<FaceCode, DetectedCell[]>> = samples
+        ? { ...rawSamplesByFace, [face]: samples }
+        : rawSamplesByFace;
+      if (samples) {
+        setRawSamplesByFace(updatedRaw);
+      }
+
+      const nextFacelets = [...facelets];
+      for (let i = 0; i < 9; i++) {
+        nextFacelets[storageIdx * 9 + i] =
+          i === APP_CONFIG.CENTER_INDEX_IN_FACE ? face : colors[i];
+      }
+
+      const hasAll6 = APP_CONFIG.FACE_ORDER.every((f) => Boolean(updatedRaw[f]));
+      if (hasAll6) {
+        setFacelets(reclassifyCubeFromCapturedCenters(updatedRaw, nextFacelets));
+        setIsCalibrated(true);
+      } else {
+        setFacelets(nextFacelets);
+      }
+
+      setCapturedFaces((prev) => (prev.includes(face) ? prev : [...prev, face]));
+    },
+    [facelets, rawSamplesByFace]
+  );
+
+  const handleSimulateSingleFace = useCallback(
+    (face: FaceCode) => {
+      if (!simulatedCubeRef.current) {
+        simulatedCubeRef.current = generateRandomScramble().facelets;
+      }
+      const simCube = simulatedCubeRef.current;
+      const storageIdx = APP_CONFIG.FACE_ORDER.indexOf(face);
+      const slice = simCube.slice(storageIdx * 9, storageIdx * 9 + 9);
+      const syntheticSamples = slice.map((code) => {
+        const [r, g, b] = APP_CONFIG.COLORS[code].rgb;
+        return classifyRgbColor(r, g, b);
+      });
+      handleFaceCaptured(face, slice, syntheticSamples);
+    },
+    [handleFaceCaptured]
+  );
+
   const handleCornerShotCaptured = useCallback(
     (shotIndex: number, detection: CornerShotDetection) => {
       const updatedShots = { ...cornerShots, [shotIndex]: detection };
@@ -199,10 +264,23 @@ export default function App() {
   );
 
   const handleRecalibrateCenters = useCallback(() => {
-    const recon = reconstructCubeFromCornerShots(cornerShots, facelets, validateCubeState);
-    setFacelets(recon.facelets);
-    setIsCalibrated(true);
-  }, [cornerShots, facelets]);
+    if (captureMethod === 'three_faces' && Object.keys(cornerShots).length > 0) {
+      const recon = reconstructCubeFromCornerShots(cornerShots, facelets, validateCubeState);
+      setFacelets(recon.facelets);
+      setIsCalibrated(true);
+      return;
+    }
+    if (Object.keys(rawSamplesByFace).length > 0) {
+      setFacelets(reclassifyCubeFromCapturedCenters(rawSamplesByFace, facelets));
+      setIsCalibrated(true);
+      return;
+    }
+    if (Object.keys(cornerShots).length > 0) {
+      const recon = reconstructCubeFromCornerShots(cornerShots, facelets, validateCubeState);
+      setFacelets(recon.facelets);
+      setIsCalibrated(true);
+    }
+  }, [captureMethod, cornerShots, rawSamplesByFace, facelets]);
 
   const handleRotateFace = useCallback((faceIdx: number) => {
     setFacelets((prev) => rotateSingleFaceCW(prev, faceIdx));
@@ -252,6 +330,8 @@ export default function App() {
 
   const handleResetSolved = useCallback(() => {
     simulatedCubeRef.current = null;
+    setCapturedFaces([]);
+    setRawSamplesByFace({});
     setCornerShots({});
     setIsCalibrated(false);
     setFacelets([...INITIAL_SOLVED_FACELETS]);
@@ -261,6 +341,8 @@ export default function App() {
   const handleRandomScramble = useCallback(() => {
     const { facelets: scrambled } = generateRandomScramble();
     simulatedCubeRef.current = scrambled;
+    setCapturedFaces([]);
+    setRawSamplesByFace({});
     setCornerShots({});
     setIsCalibrated(false);
     setFacelets(scrambled);
@@ -300,6 +382,8 @@ export default function App() {
     try {
       const { facelets: scrambled, scrambleNotation } = generateRandomScramble();
       simulatedCubeRef.current = scrambled;
+      setCapturedFaces([]);
+      setRawSamplesByFace({});
       setCornerShots({});
       setIsCalibrated(false);
       setFacelets(scrambled);
@@ -335,7 +419,8 @@ export default function App() {
     );
   }
 
-  const hasRawSamples = Object.keys(cornerShots).length > 0;
+  const hasRawSamples =
+    Object.keys(cornerShots).length > 0 || Object.keys(rawSamplesByFace).length > 0;
 
   const navItems: { id: ActiveTab; label: string; icon: typeof Camera }[] = [
     { id: 'scanner', label: t.nav.scanner, icon: Camera },
@@ -487,16 +572,23 @@ export default function App() {
         {activeTab === 'scanner' && (
           <CameraScannerScreen
             lang={lang}
+            captureMethod={captureMethod}
+            onChangeCaptureMethod={setCaptureMethod}
+            facelets={facelets}
+            capturedFaces={capturedFaces}
+            singleFaceCalibratedCenters={singleFaceCalibratedCenters}
+            onFaceCaptured={handleFaceCaptured}
+            onSimulateSingleFace={handleSimulateSingleFace}
             cornerShots={cornerShots}
             faceObservationCounts={reconstructionMeta.faceObservationCounts}
-            calibratedCenters={reconstructionMeta.calibratedCenters}
+            cornerCalibratedCenters={reconstructionMeta.calibratedCenters}
             consensusRate={reconstructionMeta.consensusRate}
             isCalibrated={isCalibrated}
             onCornerShotCaptured={handleCornerShotCaptured}
             onSimulateCornerShot={handleSimulateCornerShot}
             onLaunchDemo={handleLaunchDemoMode}
-            onReconstructAndValidate={() => {
-              if (Object.keys(cornerShots).length > 0) {
+            onProceedToColorEditor={() => {
+              if (captureMethod === 'three_faces' && Object.keys(cornerShots).length > 0) {
                 const recon = reconstructCubeFromCornerShots(cornerShots, facelets, validateCubeState);
                 setFacelets(recon.facelets);
               }

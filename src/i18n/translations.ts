@@ -76,6 +76,12 @@ interface TranslationBundle {
     subtitle: string;
     modeCamera: string;
     modeGallery: string;
+    methods: {
+      singleFace: string;
+      threeFaces: string;
+      manualColor: string;
+      adjustColorsCta: string;
+    };
     faceProgress: string;
     cameraUnavailable: string;
     enableCamera: string;
@@ -283,6 +289,12 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       subtitle: 'Alignez votre cube physique avec le filigrane coloré et les 4 bordures voisines, sans vous soucier des notations.',
       modeCamera: 'Caméra en direct',
       modeGallery: 'Galerie photo',
+      methods: {
+        singleFace: 'Photo par face (6×1)',
+        threeFaces: 'Photo 3 faces (5×3)',
+        manualColor: 'Ajuster par couleur',
+        adjustColorsCta: 'Ajuster par couleur & valider',
+      },
       faceProgress: 'Faces capturées',
       cameraUnavailable: 'Caméra indisponible ou permission refusée. Utilisez la galerie photo, la simulation ou le Mode Démo.',
       enableCamera: 'Activer la caméra',
@@ -522,6 +534,12 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       subtitle: 'Align your physical cube with the translucent cube watermark and 4 colored edge guides—no notation required.',
       modeCamera: 'Live Camera',
       modeGallery: 'Photo Gallery',
+      methods: {
+        singleFace: '1 Face / Photo (6)',
+        threeFaces: '3 Faces / Photo (5)',
+        manualColor: 'Adjust by Color',
+        adjustColorsCta: 'Adjust by color & validate',
+      },
       faceProgress: 'Captured faces',
       cameraUnavailable: 'Camera unavailable or permission denied. Use Photo Gallery, face simulation, or Demo Mode.',
       enableCamera: 'Enable Camera',
@@ -761,6 +779,12 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       subtitle: 'طابق مكعبك الحقيقي مع العلامة المائية المرئية للمكعب والحواف الملونة الأربعة دون الحاجة للرموز.',
       modeCamera: 'الكاميرا المباشرة',
       modeGallery: 'معرض الصور',
+      methods: {
+        singleFace: 'صورة لكل وجه (6)',
+        threeFaces: 'صورة لـ 3 أوجه (5)',
+        manualColor: 'تعديل بالألوان',
+        adjustColorsCta: 'التعديل بالألوان والتحقق',
+      },
       faceProgress: 'الأوجه الملتقطة',
       cameraUnavailable: 'الكاميرا غير متاحة أو تم رفض الإذن. استخدم معرض الصور أو المحاكاة أو الوضع التجريبي.',
       enableCamera: 'تفعيل الكاميرا',
@@ -1000,6 +1024,12 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       subtitle: 'Alinea tu cubo real con la marca de agua visual y los 4 bordes de color vecinos, sin letras confusas.',
       modeCamera: 'Cámara en vivo',
       modeGallery: 'Galería',
+      methods: {
+        singleFace: 'Foto por cara (6×1)',
+        threeFaces: 'Foto 3 caras (5×3)',
+        manualColor: 'Ajustar por color',
+        adjustColorsCta: 'Ajustar por color y validar',
+      },
       faceProgress: 'Caras capturadas',
       cameraUnavailable: 'Cámara no disponible o permiso denegado. Usa la galería, simulación o Modo Demo.',
       enableCamera: 'Activar cámara',
@@ -1239,6 +1269,12 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       subtitle: 'Richte deinen echten Würfel am visuellen Wasserzeichen und den 4 farbigen Randhilfen aus.',
       modeCamera: 'Live-Kamera',
       modeGallery: 'Fotogalerie',
+      methods: {
+        singleFace: '1 Seite / Foto (6)',
+        threeFaces: '3 Seiten / Foto (5)',
+        manualColor: 'Nach Farbe anpassen',
+        adjustColorsCta: 'Farben anpassen & prüfen',
+      },
       faceProgress: 'Erfasste Seiten',
       cameraUnavailable: 'Kamera nicht verfügbar oder Zugriff verweigert. Nutze Galerie, Simulation oder Demo-Modus.',
       enableCamera: 'Kamera aktivieren',

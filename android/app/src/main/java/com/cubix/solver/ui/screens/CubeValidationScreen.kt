@@ -76,12 +76,12 @@ fun CubeValidationScreen(
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Action row: Recalibrate from 5-shot centers + Interactive Help Guide
+        // Action row: Recalibrate from captured centers (6x1 or 5x3) + Interactive Help Guide
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            if (state.capturedShots.isNotEmpty()) {
+            if (state.hasRawSamples) {
                 OutlinedButton(
                     onClick = {
                         highlightedIndices = emptySet()
@@ -97,7 +97,7 @@ fun CubeValidationScreen(
             }
             FilledTonalButton(
                 onClick = { helpDialogOpen = true },
-                modifier = if (state.capturedShots.isNotEmpty()) Modifier.weight(1f) else Modifier.fillMaxWidth(),
+                modifier = if (state.hasRawSamples) Modifier.weight(1f) else Modifier.fillMaxWidth(),
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                 colors = if (!state.validation.isValid) {
                     ButtonDefaults.filledTonalButtonColors(

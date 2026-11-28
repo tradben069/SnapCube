@@ -186,6 +186,8 @@ private fun CubixRootScaffold(
             when (state.currentScreen) {
                 AppScreen.SCANNER -> CameraScannerScreen(
                     state = state,
+                    onSelectCaptureMethod = viewModel::selectCaptureMethod,
+                    onSelectFace = viewModel::selectGuidedFace,
                     onSelectShot = viewModel::selectShot,
                     onBitmapCaptured = viewModel::processCapturedBitmap,
                     onLaunchDemo = viewModel::launchDemoMode,
