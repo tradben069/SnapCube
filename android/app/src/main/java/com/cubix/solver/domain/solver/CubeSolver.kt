@@ -158,23 +158,6 @@ class CubeSolver {
     }
 
     /**
-     * Builds an animated 3D plan starting from a solved cube into an iconic Pro pattern.
-     */
-    fun createPatternPlan(pattern: ProPattern): SolutionPlan {
-        val solvedColors = CubeValidator.SOLVED_STATE.map { CubeColor.fromChar(it) }
-        val moves = pattern.alg.trim().split(Regex("\\s+")).mapNotNull { token ->
-            val face = FaceType.entries.firstOrNull { it.code == token.firstOrNull() } ?: return@mapNotNull null
-            val dir = when (token.drop(1)) {
-                "'" -> TurnDirection.CCW
-                "2" -> TurnDirection.DOUBLE
-                else -> TurnDirection.CW
-            }
-            CubeMove(face, dir)
-        }
-        return buildPlan(solvedColors, moves, moves)
-    }
-
-    /**
      * Solves ANY mathematically valid 54-facelet canonical cube state cleanly in ~15-30ms
      * using Thistlethwaite's 4-phase group reduction with bidirectional BFS.
      */

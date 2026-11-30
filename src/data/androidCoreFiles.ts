@@ -187,6 +187,8 @@ dependencies {
     implementation("androidx.camera:camera-camera2:\$cameraxVersion")
     implementation("androidx.camera:camera-lifecycle:\$cameraxVersion")
     implementation("androidx.camera:camera-view:\$cameraxVersion")
+    // Provides ListenableFuture for ProcessCameraProvider (avoids empty listenablefuture:9999.0 stub conflict)
+    implementation("com.google.guava:guava:33.3.1-android")
 
     // Kotlin Coroutines
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
@@ -2383,23 +2385,6 @@ class CubeSolver {
         val initialColors = state.map { CubeColor.fromChar(it) }
         val solutionMoves = optimizeMoves(scramble.reversed().map { it.inverse() })
         return buildPlan(initialColors, solutionMoves, scramble)
-    }
-
-    /**
-     * Builds an animated 3D plan starting from a solved cube into an iconic Pro pattern.
-     */
-    fun createPatternPlan(pattern: ProPattern): SolutionPlan {
-        val solvedColors = CubeValidator.SOLVED_STATE.map { CubeColor.fromChar(it) }
-        val moves = pattern.alg.trim().split(Regex("\\\\s+")).mapNotNull { token ->
-            val face = FaceType.entries.firstOrNull { it.code == token.firstOrNull() } ?: return@mapNotNull null
-            val dir = when (token.drop(1)) {
-                "'" -> TurnDirection.CCW
-                "2" -> TurnDirection.DOUBLE
-                else -> TurnDirection.CW
-            }
-            CubeMove(face, dir)
-        }
-        return buildPlan(solvedColors, moves, moves)
     }
 
     /**

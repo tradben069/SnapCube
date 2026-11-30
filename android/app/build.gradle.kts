@@ -132,6 +132,8 @@ dependencies {
     implementation("androidx.camera:camera-camera2:$cameraxVersion")
     implementation("androidx.camera:camera-lifecycle:$cameraxVersion")
     implementation("androidx.camera:camera-view:$cameraxVersion")
+    // Provides ListenableFuture for ProcessCameraProvider (avoids empty listenablefuture:9999.0 stub conflict)
+    implementation("com.google.guava:guava:33.3.1-android")
 
     // Kotlin Coroutines
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
